@@ -89,6 +89,7 @@ A few routes add codes for things a client handles specially, such as `ERR_EMAIL
 | `deliveries` | `kind` (`send` / `request`), title, optional message, unique `short_code` (the link), owner. Requests have a target folder and optional file-count and size limits. Soft delete. |
 | `delivery_files` | Files in a `send` delivery, in order |
 | `delivery_recipients` | One row per person (`email` / `username`, lowercased) or one `anyone` row. `method` is `email_code` or `password` (bcrypt hash). `ends_at`, `download_limit` / `download_count`, `open_count` / `last_opened_at`, hashed session token + expiry, `removed_at` (kept for receipts). |
+| `delivery_sessions` | Sessions of an "Anyone with the password" recipient: one row per person who signed in (hashed token, expiry), so they don't end each other's. Named people keep their one session on their `delivery_recipients` row. Service role only. |
 | `verification_codes` | Email codes: SHA-256 of `recipient:code`, 10-minute expiry, attempt count, consumed time. Service role only. |
 | `activity` | Every event: `opened`, `previewed`, `downloaded`, `downloaded_all`, `denied` (+ `reason`), `code_sent`, `uploaded`, `access_given`, `access_removed`, `invite_sent`; actor, IP, user agent, request id, `notified_at`. |
 | `owner_settings` | Display name and organization (shown to recipients), logo, message to recipients, sharing defaults, notification switches, homepage style (`/` is the product page or a branded welcome; with no row yet, the branded welcome) |
@@ -154,7 +155,7 @@ Sessions aren't carried over, so recipients unlock once more. A link the 1.x das
   - A reset link (`/reset-password`) asks for the code before the new password: Supabase refuses to change the password of such an account from an `aal1` session.
   - Changing the password in Settings takes a code too: a throwaway session signs in, enters the code and changes the password itself (ending every other session), and the browser takes that session over, so it stays `aal2`.
   - Lost phone: `npm run reset-two-factor` removes the account's factors with the service role (`auth.admin.mfa`). See [SECURITY.md](../SECURITY.md#lost-authenticator-app).
-- **Recipients:** sign in per delivery with an email code or password. Sessions are random tokens, stored hashed and sent as httpOnly cookies. Codes are hashed and bound to the recipient. Nothing about a recipient's access (end date, downloads) is revealed before their credentials match.
+- **Recipients:** sign in per delivery with an email code or password. Sessions are random tokens, stored hashed and sent as httpOnly cookies. A named person has one session at a time (a new sign-in replaces it); everyone who signs in with a shared password gets their own, so a group can use one link at once. Codes are hashed and bound to the recipient. Nothing about a recipient's access (end date, downloads) is revealed before their credentials match.
 - **No enumeration:** code requests, sign-in failures and forgot-password all answer identically whether or not the person exists.
 - **Throttling:**
   - Failed guesses are counted in `activity`: 20 per IP and 100 per delivery per 15 minutes. Code requests: 10 per IP per 10 minutes.

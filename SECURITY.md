@@ -49,7 +49,8 @@ Include steps to reproduce and the impact. You'll get an acknowledgement within 
   and 100 per delivery per 15 minutes, and 10 code requests per IP per 10 minutes.
 - **Sessions** are random tokens, stored hashed and sent as httpOnly, SameSite=Strict cookies scoped to one
   delivery (24 hours). Removing someone, or changing how they sign in, ends their session at once, and an open
-  delivery page closes immediately.
+  delivery page closes immediately. A named person has one session at a time; each person who signs in with
+  a shared password has their own, and a new password ends all of them.
 - **Files** live in a private bucket and are only reached through short-lived signed URLs, issued after access
   is re-checked: 60 seconds for downloads and most previews, 15 minutes for video and audio previews (which
   stream while they play). Downloads are counted atomically against the limit; previews never count.

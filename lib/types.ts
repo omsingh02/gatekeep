@@ -135,6 +135,14 @@ type VerificationCodesRow = {
     created_at: Timestamp;
 };
 
+type DeliverySessionsRow = {
+    id: string;
+    recipient_id: string;
+    token_hash: string;
+    expires_at: Timestamp;
+    created_at: Timestamp;
+};
+
 type ActivityRow = {
     id: string;
     owner_id: string;
@@ -243,6 +251,14 @@ export type Database = {
                 Update: Partial<VerificationCodesRow>;
                 Relationships: [
                     { foreignKeyName: 'verification_codes_recipient_id_fkey'; columns: ['recipient_id']; isOneToOne: false; referencedRelation: 'delivery_recipients'; referencedColumns: ['id'] },
+                ];
+            };
+            delivery_sessions: {
+                Row: DeliverySessionsRow;
+                Insert: InsertOf<DeliverySessionsRow, 'recipient_id' | 'token_hash' | 'expires_at'>;
+                Update: Partial<DeliverySessionsRow>;
+                Relationships: [
+                    { foreignKeyName: 'delivery_sessions_recipient_id_fkey'; columns: ['recipient_id']; isOneToOne: false; referencedRelation: 'delivery_recipients'; referencedColumns: ['id'] },
                 ];
             };
             activity: {

@@ -226,6 +226,13 @@ Update to the new release, read [CHANGELOG.md](../CHANGELOG.md), and apply any n
 
 Settings → **System status** says "Database needs migrating" when this version expects a newer schema.
 
+### Shared-password sessions (after 2.1.1)
+
+Apply `20261214000000_shared-password-sessions.sql` **before** deploying. It adds the `delivery_sessions`
+table, used only by deliveries shared with "Anyone with the password". It is safe to run twice, and nothing
+changes for named recipients. Sessions open when you deploy stay valid for named people; a shared-password
+page that is open will ask for the password once more.
+
 ### Two-factor sign-in (after 2.0.1)
 
 Apply `20261009000300_two-factor-sign-in.sql` **before** deploying. It adds the database half of two-factor

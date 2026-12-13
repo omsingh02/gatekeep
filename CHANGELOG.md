@@ -5,6 +5,17 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+**Apply the new migration** (`20261214000000_shared-password-sessions.sql`) before deploying. See
+[Later upgrades](docs/DEPLOYMENT.md#later-upgrades).
+
+### Fixed
+
+- **"Anyone with the password" signed people out of each other.** Everyone who knows a shared password uses
+  one recipient, and its single session was replaced by each new sign-in, so two people opening the same
+  delivery kept ending each other's page. Each person now gets their own session (`delivery_sessions`).
+  A named person still has one session at a time, and removing access, an end date or a new password still
+  ends every session of a shared password.
+
 ## [2.1.1] — 2026-10-09
 
 **Apply the new migration** (`20261009000400_folder-names-and-library-totals.sql`) before deploying. See
