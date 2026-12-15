@@ -19,6 +19,15 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- **A download was counted even when the file couldn't be delivered.** The count was taken before the signed
+  URL was requested, so a storage error returned 502 and still used a download. With a limit of 1 that left
+  the recipient locked out until you reset it. Single files and **Download all** are now counted after
+  their URLs are signed.
+- **A download limit could be skipped for any file by asking for a preview.** The files API treated every
+  request that wasn't `download` as a free preview, whatever the file type, so a recipient could fetch a
+  zip, for example, without ever counting. The action must now be `preview` or `download`, and a preview is
+  only handed out for a file the page can show. (Previews of those files are still free and still return the
+  whole file; see the note on download limits in SECURITY.md.)
 - **Anyone with a delivery link could lock all its recipients out of signing in.** The per-delivery limit on
   failed guesses (100 per 15 minutes) counted made-up names as well, so a hundred requests with names that
   aren't on the delivery blocked every new sign-in for the window. It now counts only wrong passwords and

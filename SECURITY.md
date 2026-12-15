@@ -60,7 +60,11 @@ Include steps to reproduce and the impact. You'll get an acknowledgement within 
   a shared password has their own, and a new password ends all of them.
 - **Files** live in a private bucket and are only reached through short-lived signed URLs, issued after access
   is re-checked: 60 seconds for downloads and most previews, 15 minutes for video and audio previews (which
-  stream while they play). Downloads are counted atomically against the limit; previews never count.
+  stream while they play). Downloads are counted atomically against the limit, once their URL has been signed, so a failure on our side
+  doesn't use one up. Previews never count, and are only handed out for files the page can show (images, video,
+  audio, PDF, text and Office files). **A download limit counts downloads, not views:** a recipient who can
+  preview a file can see all of it, and a determined one can save what they are shown. Use an end date or
+  removal to stop access, not the limit.
 - **Request uploads** are checked for type, size and count, and the size is read from Storage.
 - **Every attempt leaves a receipt:** opens, previews, downloads, uploads and denied attempts are recorded with
   time, IP address and browser, and can be exported as CSV (with formula-injection protection).

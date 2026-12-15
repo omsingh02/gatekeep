@@ -109,7 +109,7 @@ Every table has row-level security with owner-scoped policies. The server uses t
    - **Credentials are checked first.** "Not on this delivery" and "wrong code/password" answer identically, with a dummy bcrypt check for timing.
    - **Then** the recipient's end date is checked.
    - On success it sets an httpOnly, SameSite=Strict `gk_{code}` cookie (24 hours) and records `opened`.
-4. Signed in, the page lists files. `POST /api/d/{code}/files/{id}` with `action: preview | download` re-checks access and returns a signed URL (see [Signed URLs](#signed-urls)); `preview` is free, and `download` counts atomically. **Download all** counts as one download and returns per-file URLs (5 minutes, fetched one after another); the browser builds the zip.
+4. Signed in, the page lists files. `POST /api/d/{code}/files/{id}` with `action: preview | download` re-checks access and returns a signed URL (see [Signed URLs](#signed-urls)); `action` must be one of those two. `preview` is free and only allowed for a file the page can show (`previewKind`, shared with the page); `download` is counted atomically once its URL has been signed, so a storage failure doesn't use one up. **Download all** counts as one download and returns per-file URLs (5 minutes, fetched one after another); the browser builds the zip.
 5. `GET /api/d/{code}/stream` (SSE) watches the recipient row via Realtime, with a 30-second polling fallback. It tells an open page the moment access is removed or ends.
 
 ### Requests (receiving files)
