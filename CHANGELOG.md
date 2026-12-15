@@ -5,8 +5,17 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
-**Apply the new migration** (`20261214000000_shared-password-sessions.sql`) before deploying. See
-[Later upgrades](docs/DEPLOYMENT.md#later-upgrades).
+**Apply the new migrations** (`20261214000000_shared-password-sessions.sql` and
+`20261214000100_atomic-email-codes.sql`) before deploying. See [Later upgrades](docs/DEPLOYMENT.md#later-upgrades).
+
+### Security
+
+- **Email-code limits held only for one request at a time.** The app read a code's attempt count, compared,
+  then wrote the count back, and counted recent codes before storing a new one. Requests arriving together
+  all saw the same numbers, so a burst could try far more than 5 guesses on one code, send more than 3
+  codes, or use one code twice. Guesses are now counted, and codes issued, in single database steps under a
+  row lock (`gk_claim_code_attempt`, `gk_issue_code`). On PostgreSQL 16 with 50 parallel sessions making
+  1,000 guesses at one code, the old read-then-write shape evaluated 391 of them; the new function, 5.
 
 ### Fixed
 

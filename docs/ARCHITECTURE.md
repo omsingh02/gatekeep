@@ -158,7 +158,8 @@ Sessions aren't carried over, so recipients unlock once more. A link the 1.x das
 - **Recipients:** sign in per delivery with an email code or password. Sessions are random tokens, stored hashed and sent as httpOnly cookies. A named person has one session at a time (a new sign-in replaces it); everyone who signs in with a shared password gets their own, so a group can use one link at once. Codes are hashed and bound to the recipient. Nothing about a recipient's access (end date, downloads) is revealed before their credentials match.
 - **No enumeration:** code requests, sign-in failures and forgot-password all answer identically whether or not the person exists.
 - **Throttling:**
-  - Failed guesses are counted in `activity`: 20 per IP and 100 per delivery per 15 minutes. Code requests: 10 per IP per 10 minutes.
+  - Failed guesses are counted in `activity`: 20 per IP and 100 per delivery per 15 minutes. Code requests: 10 per IP per 10 minutes. These counts are best effort under a burst of simultaneous requests (read before the check, written after).
+  - The limits on email codes are exact: `gk_claim_code_attempt` counts a guess and `gk_issue_code` stores a code under a row lock, so a code allows 5 guesses and a recipient gets 3 codes per 10 minutes however many requests arrive together. A correct code is consumed by a conditional update, so it works once.
   - An in-memory limiter adds a per-instance first line.
   - The limits hold across serverless instances because they're counted in the database.
 - **Files:** a private bucket served only through short-lived [signed URLs](#signed-urls), issued after the recipient's access is re-checked. Request uploads are checked against type, size and count limits, and the size is read from Storage.

@@ -290,6 +290,14 @@ export type Database = {
             gk_count_download: { Args: { p_recipient_id: string }; Returns: number };
             gk_count_open: { Args: { p_recipient_id: string }; Returns: number };
             gk_library_totals: { Args: { p_owner: string }; Returns: { file_count: number; total_size: number }[] };
+            gk_claim_code_attempt: {
+                Args: { p_recipient_id: string; p_max_attempts: number };
+                Returns: { claim_status: 'claimed' | 'too_many' | 'expired'; claim_id: string | null; claim_hash: string | null }[];
+            };
+            gk_issue_code: {
+                Args: { p_recipient_id: string; p_code_hash: string; p_expires_at: string; p_max_codes: number; p_window_seconds: number };
+                Returns: boolean;
+            };
         };
         Enums: Record<never, never>;
         CompositeTypes: Record<never, never>;

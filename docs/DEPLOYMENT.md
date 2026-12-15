@@ -233,6 +233,12 @@ table, used only by deliveries shared with "Anyone with the password". It is saf
 changes for named recipients. Sessions open when you deploy stay valid for named people; a shared-password
 page that is open will ask for the password once more.
 
+### Atomic email codes (after 2.1.1)
+
+Apply `20261214000100_atomic-email-codes.sql` **before** deploying, after the shared-password migration. It
+adds two functions (`gk_claim_code_attempt`, `gk_issue_code`) and is safe to run twice. Until it is applied,
+signing in with an emailed code and requesting a code fail, because the app now calls them.
+
 ### Two-factor sign-in (after 2.0.1)
 
 Apply `20261009000300_two-factor-sign-in.sql` **before** deploying. It adds the database half of two-factor

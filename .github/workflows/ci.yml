@@ -58,6 +58,13 @@ jobs:
             psql -U postgres -d postgres -v ON_ERROR_STOP=1 -1 -f "$f"
             echo "::endgroup::"
           done
+      - name: Check database functions
+        run: |
+          for f in supabase/tests/*.sql; do
+            echo "::group::$f"
+            psql -U postgres -d postgres -v ON_ERROR_STOP=1 -f "$f"
+            echo "::endgroup::"
+          done
 
   e2e:
     # Real browser against the real app and a local Supabase (auth, storage, database)

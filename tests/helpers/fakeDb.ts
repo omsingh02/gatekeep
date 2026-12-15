@@ -77,7 +77,7 @@ class Q implements PromiseLike<unknown> {
   }
 }
 
-async function rpc(name: string, args?: { p_recipient_id?: string }) {
+async function rpc(name: string, args: Record<string, unknown> = {}) {
   await tick(); opLog.push(`rpc:${name}`);
   const r = table('delivery_recipients').find((x) => x.id === args?.p_recipient_id);
   if (name === 'gk_count_download') { // mirrors the SQL in 20261009000100_delivery-counters.sql (single atomic UPDATE)
@@ -87,6 +87,24 @@ async function rpc(name: string, args?: { p_recipient_id?: string }) {
     r.download_count += 1; r.last_opened_at = new Date().toISOString(); return { data: r.download_count, error: null };
   }
   if (name === 'gk_count_open' && r) { r.open_count += 1; r.last_opened_at = new Date().toISOString(); return { data: r.open_count, error: null }; }
+  if (name === 'gk_claim_code_attempt') { // mirrors 20261214000100: the lookup and the count happen together
+    const rid = args.p_recipient_id as string;
+    const c = table('verification_codes').filter((x) => x.recipient_id === rid && !x.consumed_at).sort((a, b) => (a.created_at < b.created_at ? 1 : -1))[0];
+    if (!c || new Date(c.expires_at).getTime() <= Date.now()) return { data: [{ claim_status: 'expired', claim_id: null, claim_hash: null }], error: null };
+    if (c.attempts >= (args.p_max_attempts as number)) return { data: [{ claim_status: 'too_many', claim_id: null, claim_hash: null }], error: null };
+    c.attempts += 1;
+    return { data: [{ claim_status: 'claimed', claim_id: c.id, claim_hash: c.code_hash }], error: null };
+  }
+  if (name === 'gk_issue_code') { // mirrors 20261214000100
+    const rid = args.p_recipient_id as string;
+    if (!table('delivery_recipients').some((x) => x.id === rid)) return { data: false, error: null };
+    const since = Date.now() - (args.p_window_seconds as number) * 1000;
+    const recent = table('verification_codes').filter((x) => x.recipient_id === rid && new Date(x.created_at).getTime() > since).length;
+    if (recent >= (args.p_max_codes as number)) return { data: false, error: null };
+    table('verification_codes').filter((x) => x.recipient_id === rid && !x.consumed_at).forEach((x) => { x.consumed_at = new Date().toISOString(); });
+    table('verification_codes').push({ id: crypto.randomUUID(), recipient_id: rid, code_hash: args.p_code_hash, expires_at: args.p_expires_at, attempts: 0, consumed_at: null, created_at: new Date().toISOString() });
+    return { data: true, error: null };
+  }
   return { data: null, error: null };
 }
 
@@ -103,7 +121,7 @@ export const client = {
   },
   removeChannel: async () => 'ok',
   from: (t: string) => new Q(t),
-  rpc: (n: string, a?: { p_recipient_id?: string }) => rpc(n, a),
+  rpc: (n: string, a?: Record<string, unknown>) => rpc(n, a),
   storage: { from: () => ({ createSignedUrl: async (path: string, secs: number, opts?: { download?: string }) => {
     await tick(); opLog.push('storage:sign');
     if (state.storageFails) return { data: null, error: { message: 'storage down' } };

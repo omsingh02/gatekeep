@@ -45,8 +45,12 @@ Include steps to reproduce and the impact. You'll get an acknowledgement within 
 - **Nothing to enumerate.** Code requests, failed sign-ins and "forgot password" answer the same way, with the
   same timing, whether or not the person exists. A delivery's title, files, end date and downloads are only
   shown once the recipient's credentials match.
+- **Email codes are limited in the database, in one step:** a code allows 5 guesses in total and a recipient is
+  sent at most 3 codes per 10 minutes, however many requests arrive at once. A code can be used only once.
 - **Throttling** is counted in the database, so it holds across serverless instances: 20 failed guesses per IP
-  and 100 per delivery per 15 minutes, and 10 code requests per IP per 10 minutes.
+  and 100 per delivery per 15 minutes, and 10 code requests per IP per 10 minutes. These per-IP and
+  per-delivery counts are read before a guess is checked and written after it, so a burst of simultaneous
+  requests can overshoot them; the limits on codes above cannot be overshot.
 - **Sessions** are random tokens, stored hashed and sent as httpOnly, SameSite=Strict cookies scoped to one
   delivery (24 hours). Removing someone, or changing how they sign in, ends their session at once, and an open
   delivery page closes immediately. A named person has one session at a time; each person who signs in with
