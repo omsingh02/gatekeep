@@ -48,7 +48,10 @@ Include steps to reproduce and the impact. You'll get an acknowledgement within 
 - **Email codes are limited in the database, in one step:** a code allows 5 guesses in total and a recipient is
   sent at most 3 codes per 10 minutes, however many requests arrive at once. A code can be used only once.
 - **Throttling** is counted in the database, so it holds across serverless instances: 20 failed guesses per IP
-  and 100 per delivery per 15 minutes, and 10 code requests per IP per 10 minutes. These per-IP and
+  and 100 per delivery per 15 minutes, and 10 code requests per IP per 10 minutes. The per-delivery count
+  covers wrong passwords and codes for people who are on the delivery, not made-up names, so someone with only
+  the link can't use it to lock recipients out; someone who knows a recipient's name or email, or a shared
+  password, still can for the length of the window. These per-IP and
   per-delivery counts are read before a guess is checked and written after it, so a burst of simultaneous
   requests can overshoot them; the limits on codes above cannot be overshot.
 - **Sessions** are random tokens, stored hashed and sent as httpOnly, SameSite=Strict cookies scoped to one

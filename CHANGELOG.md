@@ -19,6 +19,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- **Anyone with a delivery link could lock all its recipients out of signing in.** The per-delivery limit on
+  failed guesses (100 per 15 minutes) counted made-up names as well, so a hundred requests with names that
+  aren't on the delivery blocked every new sign-in for the window. It now counts only wrong passwords and
+  codes for people who are on the delivery; each IP is still limited on everything. Knowing a recipient's
+  name or email, or the shared password, still lets someone use the limit this way (the limit is what stops
+  guessing a password across many IPs).
 - **"Anyone with the password" signed people out of each other.** Everyone who knows a shared password uses
   one recipient, and its single session was replaced by each new sign-in, so two people opening the same
   delivery kept ending each other's page. Each person now gets their own session (`delivery_sessions`).
