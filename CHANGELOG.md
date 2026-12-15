@@ -19,6 +19,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- **Self-hosted and custom-domain Supabase couldn't sign in.** The Content-Security-Policy only allowed
+  `https://*.supabase.co`, but sign-in, two-factor, password reset and uploads call Supabase straight from the
+  browser, so any Supabase on another domain was blocked. The policy now allows exactly the project in
+  `NEXT_PUBLIC_SUPABASE_URL` (read when the app is built, so rebuild after changing it), and no longer every
+  `*.supabase.co` project. If the variable is missing or isn't a URL, it falls back to `https://*.supabase.co`
+  as before.
 - **A download was counted even when the file couldn't be delivered.** The count was taken before the signed
   URL was requested, so a storage error returned 502 and still used a download. With a limit of 1 that left
   the recipient locked out until you reset it. Single files and **Download all** are now counted after
