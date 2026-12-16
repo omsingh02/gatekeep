@@ -15,6 +15,8 @@ All notable changes to this project are documented here. The format follows
   code changes. By reading the code, the image-optimization remote-code-execution advisory
   (GHSA-2464-fhr4-w9xw) isn't reachable here: no remote image sources are configured, `next/image` is only
   given the app's own PNGs, and the Docker image is Alpine while the advisory names glibc. Update anyway.
+- **`semver` 7.8.5 → 7.8.6 (nested under `sharp`).** A range-parsing ReDoS advisory (GHSA-rfgr-cjwv-66j6); lockfile
+  only. `npm audit --omit=dev` reports no vulnerabilities after both updates.
 - **Email-code limits held only for one request at a time.** The app read a code's attempt count, compared,
   then wrote the count back, and counted recent codes before storing a new one. Requests arriving together
   all saw the same numbers, so a burst could try far more than 5 guesses on one code, send more than 3
