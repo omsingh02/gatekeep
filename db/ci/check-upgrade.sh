@@ -15,6 +15,7 @@ PLAIN=gk_ci_plain
 UPGRADED=gk_ci_2x
 BLOCKED=gk_ci_2x_blocked
 OLD=gk_ci_2x_old
+NOFN=gk_ci_2x_nofn
 failures=0
 
 run() { psql -X -q -v ON_ERROR_STOP=1 "$@"; }
@@ -27,10 +28,10 @@ check() { # description, actual, expected
     echo "FAIL  $1"; echo "        expected: $3"; echo "        actual:   $2"; failures=$((failures + 1))
   fi
 }
-cleanup() { [ -n "${KEEP:-}" ] || for db in $PLAIN $UPGRADED $BLOCKED $OLD; do run -d postgres -c "DROP DATABASE IF EXISTS $db"; done; }
+cleanup() { [ -n "${KEEP:-}" ] || for db in $PLAIN $UPGRADED $BLOCKED $OLD $NOFN; do run -d postgres -c "DROP DATABASE IF EXISTS $db"; done; }
 trap cleanup EXIT
 
-for db in $PLAIN $UPGRADED $BLOCKED $OLD; do run -d postgres -c "DROP DATABASE IF EXISTS $db"; done
+for db in $PLAIN $UPGRADED $BLOCKED $OLD $NOFN; do run -d postgres -c "DROP DATABASE IF EXISTS $db"; done
 for db in $PLAIN $UPGRADED; do run -d postgres -c "CREATE DATABASE $db"; done
 
 echo "== building a 2.1.1 database"
@@ -42,9 +43,11 @@ done
 run -d $UPGRADED -f db/ci/seed-2x.sql
 check "2.1.1 schema detected" "$(q $UPGRADED 'select public.gatekeep_schema_version()')" "20261214000100"
 # Two broken copies for the refusals below
-run -d postgres -c "CREATE DATABASE $BLOCKED TEMPLATE $UPGRADED" -c "CREATE DATABASE $OLD TEMPLATE $UPGRADED"
+run -d postgres -c "CREATE DATABASE $BLOCKED TEMPLATE $UPGRADED" -c "CREATE DATABASE $OLD TEMPLATE $UPGRADED" -c "CREATE DATABASE $NOFN TEMPLATE $UPGRADED"
 run -d $BLOCKED -c 'create table public.users (id int)'
 run -d $OLD -c 'drop function public.gatekeep_schema_version()'
+# The real hosted project has no cleanup_expired_data()
+run -d $NOFN -c 'drop function public.cleanup_expired_data()'
 
 echo "== migrating an empty database"
 migrate $PLAIN
@@ -79,7 +82,8 @@ check "no foreign key left on auth.users" \
   "$(q $UPGRADED "select count(*) from pg_constraint where connamespace = 'public'::regnamespace and confrelid = 'auth.users'::regclass")" "0"
 check "owner foreign keys point at users" \
   "$(q $UPGRADED "select count(*) from pg_constraint where connamespace = 'public'::regnamespace and contype = 'f' and confrelid = 'public.users'::regclass")" "7"
-check "no policies left" "$(q $UPGRADED "select count(*) from pg_policies where schemaname = 'public'")" "0"
+check "no policies left on Gatekeep tables" "$(q $UPGRADED "select count(*) from pg_policies where schemaname = 'public' and tablename <> 'keepalive'")" "0"
+check "a table that is not Gatekeep's keeps its policy" "$(q $UPGRADED "select count(*) from pg_policies where schemaname = 'public' and tablename = 'keepalive'")" "1"
 check "1.x tables gone" "$(q $UPGRADED "select count(*) from pg_class where relnamespace = 'public'::regnamespace and relname in ('file_access', 'access_log')")" "0"
 check "only the two kept functions remain" \
   "$(q $UPGRADED "select string_agg(proname, ',' order by proname) from pg_proc p where pronamespace = 'public'::regnamespace and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e')")" \
@@ -106,6 +110,10 @@ check "...and nothing was changed" \
   "$(q $BLOCKED "select (select count(*) from pg_class where relname = 'file_access') || ',' || (to_regclass('public.gatekeep_migrations') is null) || ',' || (select count(*) from pg_proc where proname = 'gk_issue_code')")" "1,true,1"
 old=$(migrate $OLD 2>&1 || true)
 check "a database that is not 2.1.1 is refused" "$(echo "$old" | grep -c 'not a 2.1.1 schema')" "1"
+
+echo "== upgrading a database that lacks cleanup_expired_data()"
+migrate $NOFN > /dev/null 2>&1 || true
+check "the upgrade still applies" "$(q $NOFN 'select string_agg(name, $$,$$ order by name) from public.gatekeep_migrations')" "0001_baseline.sql,0001_from_supabase_2x.sql"
 
 echo "== comparing with the baseline"
 tables="'activity','auth_tokens','deliveries','delivery_files','delivery_recipients','delivery_sessions','files','folders','user_sessions','users','verification_codes','owner_settings'"

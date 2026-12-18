@@ -148,31 +148,39 @@ ALTER TABLE public.owner_settings
 
 -- Row-level security policies call auth.uid(). Row-level security itself stays on, with no
 -- policies, so the API roles see nothing even if a grant comes back. The table owner, which is
--- the role Gatekeep connects as, is not subject to it.
+-- the role Gatekeep connects as, is not subject to it. Only the policies on Gatekeep's own tables go;
+-- a table of yours in the same schema keeps its policies.
 DO $$
 DECLARE policy record;
 BEGIN
-  FOR policy IN SELECT schemaname, tablename, policyname FROM pg_policies WHERE schemaname = 'public' LOOP
+  FOR policy IN
+    SELECT schemaname, tablename, policyname FROM pg_policies
+    WHERE schemaname = 'public'
+      AND tablename IN ('access_log', 'activity', 'deliveries', 'delivery_files', 'delivery_recipients',
+          'delivery_sessions', 'file_access', 'files', 'folders', 'owner_settings', 'verification_codes')
+  LOOP
     EXECUTE format('DROP POLICY %I ON %I.%I', policy.policyname, policy.schemaname, policy.tablename);
   END LOOP;
 END $$;
 
 -- The 1.x tables; 2.0 copied their rows into deliveries
-DROP TABLE public.file_access, public.access_log;
+DROP TABLE IF EXISTS public.file_access, public.access_log;
 
--- The 2.x server-side functions. Their logic moves into lib/db.
-DROP FUNCTION public.cleanup_expired_data();
-DROP FUNCTION public.cleanup_soft_deleted_files(integer);
-DROP FUNCTION public.complete_file_deletion(uuid);
-DROP FUNCTION public.delete_file_cascade(uuid, uuid);
-DROP FUNCTION public.gatekeep_schema_version();
-DROP FUNCTION public.gk_claim_code_attempt(uuid, integer);
-DROP FUNCTION public.gk_count_download(uuid);
-DROP FUNCTION public.gk_count_open(uuid);
-DROP FUNCTION public.gk_issue_code(uuid, text, timestamp with time zone, integer, integer);
-DROP FUNCTION public.gk_library_totals(uuid);
-DROP FUNCTION public.migrate_v1_to_v2();
-DROP FUNCTION public.soft_delete_file(uuid, uuid);
+-- The 2.x server-side functions. Their logic moves into lib/db. IF EXISTS because a hosted database
+-- can lack some of them: cleanup_expired_data() is missing from at least one real install, and
+-- 20261009000200 already treats it as optional.
+DROP FUNCTION IF EXISTS public.cleanup_expired_data();
+DROP FUNCTION IF EXISTS public.cleanup_soft_deleted_files(integer);
+DROP FUNCTION IF EXISTS public.complete_file_deletion(uuid);
+DROP FUNCTION IF EXISTS public.delete_file_cascade(uuid, uuid);
+DROP FUNCTION IF EXISTS public.gatekeep_schema_version();
+DROP FUNCTION IF EXISTS public.gk_claim_code_attempt(uuid, integer);
+DROP FUNCTION IF EXISTS public.gk_count_download(uuid);
+DROP FUNCTION IF EXISTS public.gk_count_open(uuid);
+DROP FUNCTION IF EXISTS public.gk_issue_code(uuid, text, timestamp with time zone, integer, integer);
+DROP FUNCTION IF EXISTS public.gk_library_totals(uuid);
+DROP FUNCTION IF EXISTS public.migrate_v1_to_v2();
+DROP FUNCTION IF EXISTS public.soft_delete_file(uuid, uuid);
 
 -- Realtime no longer applies (3.0 streams from its own server)
 DO $$

@@ -30,3 +30,11 @@ INSERT INTO public.verification_codes (recipient_id, code_hash, expires_at) VALU
   ('00000000-0000-0000-0000-0000000000c1', 'code1', now() + interval '1 hour');
 INSERT INTO public.activity (owner_id, type) VALUES ('00000000-0000-0000-0000-0000000000a1', 'opened');
 INSERT INTO public.owner_settings (owner_id) VALUES ('00000000-0000-0000-0000-0000000000a1');
+
+-- A table of the owner's own in the same schema, as on a real hosted project: row-level security on,
+-- one policy, no grants. The upgrade must leave it alone.
+CREATE TABLE public.keepalive (id integer PRIMARY KEY);
+INSERT INTO public.keepalive VALUES (1);
+ALTER TABLE public.keepalive ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "anon read" ON public.keepalive FOR SELECT TO anon USING (true);
+REVOKE ALL ON public.keepalive FROM anon, authenticated, service_role;
