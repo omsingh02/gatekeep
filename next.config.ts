@@ -17,6 +17,22 @@ function supabaseSources(): { http: string; ws: string } {
 }
 const supabase = supabaseSources();
 
+// With STORAGE_DRIVER=s3 the browser also talks to the bucket: uploads, and signed URLs for previews. Like the
+// Supabase URL, this is read when the app is built.
+function s3Sources(): string[] {
+  if (process.env.STORAGE_DRIVER?.trim() !== "s3") return [];
+  try {
+    const endpoint = new URL(process.env.S3_ENDPOINT ?? "");
+    const bucket = process.env.S3_BUCKET?.trim();
+    const pathStyle = /^(1|true|yes|on)$/i.test(process.env.S3_FORCE_PATH_STYLE?.trim() ?? "");
+    // Virtual-hosted-style URLs are on the bucket's own subdomain
+    return [pathStyle || !bucket ? endpoint.origin : `${endpoint.protocol}//${bucket}.${endpoint.host}`];
+  } catch {
+    return [];
+  }
+}
+const s3 = s3Sources();
+
 const nextConfig: NextConfig = {
   // Emits .next/standalone for the Docker image (ignored by Vercel)
   output: "standalone",
@@ -57,11 +73,11 @@ const nextConfig: NextConfig = {
               "default-src 'self'",
               `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}`, // Next.js inline bootstrap scripts
               "style-src 'self' 'unsafe-inline'",
-              "img-src 'self' data: blob: https:", // Logos and previews from signed Storage URLs
+              ["img-src 'self' data: blob: https:", ...s3].join(" "), // Logos and previews from signed Storage URLs
               "font-src 'self' data:", // Inter is self-hosted by next/font
-              `connect-src 'self' ${supabase.http} ${supabase.ws}`, // Supabase API/Realtime
-              `media-src 'self' blob: ${supabase.http}`, // Video and audio previews (signed Storage URLs)
-              `frame-src 'self' ${supabase.http} https://view.officeapps.live.com`, // PDF previews and the Office viewer
+              ["connect-src 'self'", supabase.http, supabase.ws, ...s3].join(" "), // Supabase API/Realtime, and uploads to the S3 bucket
+              ["media-src 'self' blob:", supabase.http, ...s3].join(" "), // Video and audio previews (signed Storage URLs)
+              ["frame-src 'self'", supabase.http, ...s3, "https://view.officeapps.live.com"].join(" "), // PDF previews and the Office viewer
               "frame-ancestors 'none'", // Equivalent to X-Frame-Options: DENY
             ].join('; '),
           },

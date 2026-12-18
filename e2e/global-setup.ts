@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { chromium } from '@playwright/test';
-import { localSupabaseEnv } from './supabase-env';
+import { localStorageEnv, localSupabaseEnv } from './supabase-env';
 
 /** Reseed the local demo data before every run so tests start from a known state. */
 export default function globalSetup() {
@@ -15,6 +15,7 @@ export default function globalSetup() {
         env: {
             ...process.env,
             ...localSupabaseEnv(),
+            ...localStorageEnv(),
             CHROMIUM_PATH: chromiumPath,
             NEXT_PUBLIC_APP_URL: 'http://localhost:3304',
         },

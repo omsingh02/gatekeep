@@ -103,7 +103,7 @@ describe('getStorage', () => {
     it('refuses a driver that does not exist yet', () => {
         const globals = globalThis as unknown as { gatekeepStorage?: unknown };
         delete globals.gatekeepStorage;
-        vi.stubEnv('STORAGE_DRIVER', 's3');
+        vi.stubEnv('STORAGE_DRIVER', 'local');
         expect(() => getStorage()).toThrow(/not available yet/);
         vi.unstubAllEnvs();
         expect(getStorage().files).toBeDefined();

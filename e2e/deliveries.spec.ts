@@ -347,6 +347,7 @@ test('a v1 link keeps working after the upgrade', async ({ browser, baseURL }) =
 });
 
 test('a v1 link made after the migration ran is converted on its first visit', async ({ browser, baseURL }) => {
+    test.skip(process.env.STORAGE_DRIVER === 's3', 'puts its file straight into Supabase Storage');
     // What the 1.x dashboard did when it shared a file: a file with its own code and a password grant.
     // Rows like these can appear between running the 2.0 migrations and deploying 2.0.
     const env = localSupabaseEnv();

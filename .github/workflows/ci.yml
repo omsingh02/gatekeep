@@ -94,9 +94,17 @@ jobs:
       - run: db/ci/check-migrate.sh
 
   e2e:
-    # Real browser against the real app and a local Supabase (auth, storage, database)
+    # Real browser against the real app and a local Supabase (auth, storage, database). The second run keeps
+    # the files in an S3 bucket instead: the local Supabase's own S3 endpoint (see localStorageEnv in e2e/supabase-env.ts)
+    name: ${{ matrix.storage == 'supabase' && 'e2e' || format('e2e ({0})', matrix.storage) }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        storage: [supabase, s3]
+    env:
+      STORAGE_DRIVER: ${{ matrix.storage }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -115,7 +123,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.storage }}
           path: |
             playwright-report/
             test-results/

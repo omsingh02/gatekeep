@@ -18,7 +18,11 @@ export class StorageError extends Error {
  * for a key that isn't there.
  */
 export interface Store {
-    /** A URL the browser can PUT the file to, valid long enough to start the upload. */
+    /**
+     * A URL the browser can PUT the file to, valid long enough to start the upload. It must send a Content-Type
+     * of `contentType`. Drivers that can hold the upload to `size` bytes do; the confirm routes check the stored
+     * size either way.
+     */
     uploadUrl(key: string, upload: { contentType: string; size: number }): Promise<string>;
     /** A URL that saves the object under `filename`. */
     downloadUrl(key: string, options: { filename: string; seconds: number }): Promise<string>;
@@ -28,6 +32,8 @@ export interface Store {
     head(key: string): Promise<StoredObject | null>;
     /** Removes the objects; keys that are already gone are not an error. */
     remove(keys: string[]): Promise<void>;
+    /** The stored bytes and their type, or null when nothing is stored under the key. For small files the app serves itself (the logo). */
+    get(key: string): Promise<{ bytes: Uint8Array; contentType: string } | null>;
     /** Stores bytes the server has in hand (the logo). `cacheSeconds` is how long browsers may keep it. */
     put(key: string, bytes: Uint8Array, options: { contentType: string; cacheSeconds?: number }): Promise<void>;
     /** A permanent public URL for the key, or null when the driver has none and the app serves it itself. */
