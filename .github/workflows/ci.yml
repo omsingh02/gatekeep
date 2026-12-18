@@ -67,7 +67,7 @@ jobs:
           done
 
   database:
-    # The two ways into the 3.0 schema: an empty Postgres, and a 2.1.1 database upgraded in place
+    # The migration runner on an empty Postgres
     runs-on: ubuntu-latest
     services:
       db:
@@ -91,7 +91,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: db/ci/check-upgrade.sh
+      - run: db/ci/check-migrate.sh
 
   e2e:
     # Real browser against the real app and a local Supabase (auth, storage, database)

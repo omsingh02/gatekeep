@@ -60,23 +60,11 @@ The reference self-host becomes `docker compose up`: **the app, Postgres and opt
                   expires_at, used_at null
   ```
   The `owner_id`/`uploaded_by` foreign keys on `files`, `folders`, `deliveries`, `activity` and `owner_settings` point to `users`, not `auth.users`.
-- **`supabase/migrations/` is frozen at 2.1.1** and kept for 2.x installs and their upgrade.
+- **`supabase/migrations/` is frozen at 2.1.1.** 3.0 does not use it.
 
-### Upgrading a 2.x (Supabase) install
+### No upgrade from 2.x
 
-`npm run db:migrate` detects a 2.x Supabase schema (`gatekeep_schema_version()` is present and the `auth` schema exists) and runs `0001_from_supabase_2x.sql` instead of the baseline. It:
-- creates `users`, `user_sessions` and `auth_tokens`;
-- copies the owner(s) from `auth.users`, keeping the same ids. `encrypted_password` is bcrypt, so passwords keep working;
-- points the foreign keys at `users`;
-- drops RLS policies, Supabase-only grants, the `SECURITY DEFINER` functions and the 1.x tables;
-- marks the baseline as applied.
-
-What carries over:
-- **Two-factor:** the TOTP secret is copied from `auth.mfa_factors.secret` when it's a plain base32 secret. If the provider encrypts it, the owner sets two-factor up again after upgrading.
-- **Sessions:** everyone signs in once more.
-- **Files:** stay where they are. Supabase Storage can be used through its S3-compatible endpoint, or copied with `npm run storage:copy`.
-
-Upgrading requires 2.1.1 first, so the 1.x conversion and every 2.x migration have run.
+3.0 starts from `0001_baseline.sql` on an empty database. There is no in-place upgrade from a 2.x Supabase database: Gatekeep has no installs to carry over, so the upgrade script that was written for it was removed again.
 
 ### Storage: one interface, three drivers
 
@@ -131,9 +119,7 @@ Supabase Realtime is removed. A recipient's open page re-checks its access every
 ### Testing and CI
 
 - **CI:** e2e runs against service containers (Postgres and MinIO) instead of `supabase start`. That's faster, and it's the self-host stack itself.
-- **Two extra jobs:**
-  - `local` storage on Docker;
-  - the 2.x → 3.0 upgrade, applied to a database built from the frozen `supabase/migrations` and seeded.
+- **One extra job:** `local` storage on Docker.
 - Every phase keeps the full e2e suite green. Specs only change where they assert Supabase internals (for example the 2.0.1 database-API test, which becomes "there is no database API").
 
 ## Phases
@@ -142,12 +128,12 @@ Each phase is a PR into the `v3` integration branch. A draft PR `v3 → main` ru
 
 | Phase | Scope | App still on Supabase? |
 |---|---|---|
-| **P1 Foundations** | Kysely + `pg`, `lib/db` scaffolding, migration runner, `0001_baseline.sql`, `0001_from_supabase_2x.sql`, identity tables; CI job that migrates a plain Postgres and a 2.1.1 Supabase-schema database | Yes |
+| **P1 Foundations** | Kysely + `pg`, `lib/db` scaffolding, migration runner, `0001_baseline.sql`, identity tables; CI job that migrates a plain Postgres | Yes |
 | **P2 Storage** | `lib/storage` with `supabase`, `s3`, `local` drivers; logo via app route; app switched to the interface | Yes (data and auth) |
 | **P3 Data** | Every table query and RPC moved to `lib/db` repositories on Kysely | Auth only |
 | **P4 Owner sign-in** | Users, sessions, two-factor, reset, signed-in devices; `proxy.ts` / `requireOwner` on Gatekeep sessions; `create-admin` and `reset-two-factor` rewritten | No |
 | **P5 Cleanup** | Realtime replaced by re-checks; `@supabase/*` removed; CSP; `supabase` storage driver kept only for transition | No |
-| **P6 Release** | Docker Compose (Postgres + MinIO), DOCKER/DEPLOYMENT rewrite, 2.x → 3.0 upgrade guide, seed and screenshots on the plain stack, CI on the plain stack; **3.0.0** | No |
+| **P6 Release** | Docker Compose (Postgres + MinIO), DOCKER/DEPLOYMENT rewrite, seed and screenshots on the plain stack, CI on the plain stack; **3.0.0** | No |
 
 ## Consequences
 
@@ -159,12 +145,10 @@ Each phase is a PR into the `v3` integration branch. A draft PR `v3 → main` ru
   - Owner sign-in can do things Supabase made awkward, such as listing and ending sessions.
 - **Costs:**
   - We own owner authentication: sessions, password reset, two-factor and throttling. It must be implemented carefully and tested as thoroughly as the recipient flow already is.
-  - A one-time, scripted upgrade for 2.x installs.
   - A large but mechanical data-layer change.
 - **Unchanged:** the recipient experience, links, emails, the dashboard and the design.
 
 ## Open questions (settled during implementation)
 
 - **SMTP:** self-hosters expect it alongside Resend. `nodemailer` was removed in 1.x over an advisory, so re-adding it needs a maintained, audited version.
-- **2FA secrets on hosted Supabase:** whether `auth.mfa_factors.secret` is readable plain base32 there, which decides whether two-factor survives the upgrade.
 - **Large uploads:** a single presigned PUT handles today's 100 MB cap. S3 multipart would be needed beyond 5 GB.
