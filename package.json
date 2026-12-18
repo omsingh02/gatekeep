@@ -23,7 +23,7 @@
     "url": "https://github.com/omsingh02/gatekeep.git"
   },
   "engines": {
-    "node": ">=20.9"
+    "node": ">=22"
   },
   "private": true,
   "scripts": {
@@ -37,16 +37,19 @@
     "seed:demo": "node scripts/seed-demo.mjs",
     "screenshots": "node scripts/screenshots.mjs",
     "test:e2e": "playwright test",
-    "brand-assets": "node scripts/brand-assets.mjs"
+    "brand-assets": "node scripts/brand-assets.mjs",
+    "db:migrate": "node scripts/db-migrate.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.89.0",
     "bcryptjs": "^3.0.3",
     "client-zip": "^2.5.1",
+    "kysely": "^0.29.9",
     "lucide-react": "^1.52.0",
     "nanoid": "^5.1.16",
     "next": "16.4.5",
+    "pg": "^8.23.1",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "resend": "^6.32.1"
@@ -55,6 +58,7 @@
     "@playwright/test": "^1.63.0",
     "@tailwindcss/postcss": "^4",
     "@types/node": "^26.6.5",
+    "@types/pg": "^8.23.1",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
