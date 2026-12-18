@@ -95,14 +95,15 @@ jobs:
 
   e2e:
     # Real browser against the real app and a local Supabase (auth, storage, database). The second run keeps
-    # the files in an S3 bucket instead: the local Supabase's own S3 endpoint (see localStorageEnv in e2e/supabase-env.ts)
+    # the files in an S3 bucket instead (the local Supabase's own S3 endpoint), the third on the runner's disk
+    # (see localStorageEnv in e2e/supabase-env.ts)
     name: ${{ matrix.storage == 'supabase' && 'e2e' || format('e2e ({0})', matrix.storage) }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        storage: [supabase, s3]
+        storage: [supabase, s3, local]
     env:
       STORAGE_DRIVER: ${{ matrix.storage }}
     steps:
