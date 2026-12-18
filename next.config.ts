@@ -83,6 +83,15 @@ const nextConfig: NextConfig = {
           },
         ],
       },
+      {
+        // STORAGE_DRIVER=local serves the files itself: the PDF preview is a frame of this app, so these
+        // answers may be framed by it (the rest of the headers above still apply)
+        source: '/api/storage/:path*',
+        headers: [
+          { key: 'X-Frame-Options', value: 'SAMEORIGIN' },
+          { key: 'Content-Security-Policy', value: "frame-ancestors 'self'" },
+        ],
+      },
     ];
   },
 };

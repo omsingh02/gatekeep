@@ -7,7 +7,7 @@ import { localStorageEnv, localSupabaseEnv } from './e2e/supabase-env';
 const PORT = 3304;
 const baseURL = `http://localhost:${PORT}`;
 const supabase = localSupabaseEnv();
-// STORAGE_DRIVER=s3 runs the same tests with files in an S3 bucket instead of Supabase Storage
+// STORAGE_DRIVER=s3 or local runs the same tests with files in an S3 bucket or on disk instead of Supabase Storage
 const storage = localStorageEnv();
 
 // Locally, prefer the system Chromium; CI uses the browser from `npx playwright install chromium`

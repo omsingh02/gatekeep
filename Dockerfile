@@ -40,9 +40,12 @@ COPY --from=build --chown=nextjs:nodejs /app/.next/standalone ./
 COPY --from=build --chown=nextjs:nodejs /app/.next/static ./.next/static
 COPY --from=build --chown=nextjs:nodejs /app/public ./public
 
+# STORAGE_DRIVER=local keeps files in /data. Made here so a volume mounted there starts out writable by the app user.
+RUN mkdir -p /data && chown nextjs:nodejs /data
+
 USER nextjs
 EXPOSE 3000
 
 # Runtime-only secrets (never baked into the image):
-# SUPABASE_SERVICE_ROLE_KEY, RESEND_API_KEY, EMAIL_FROM, CRON_SECRET
+# SUPABASE_SERVICE_ROLE_KEY, RESEND_API_KEY, EMAIL_FROM, CRON_SECRET, GATEKEEP_SECRET
 CMD ["node", "server.js"]

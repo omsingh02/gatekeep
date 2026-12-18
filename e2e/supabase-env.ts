@@ -1,4 +1,6 @@
 import { execSync } from 'node:child_process';
+import os from 'node:os';
+import path from 'node:path';
 
 /** What `supabase status -o env` reports for the running local stack. */
 function supabaseStatus(): Record<string, string> {
@@ -42,8 +44,17 @@ export function localSupabaseEnv() {
 /**
  * With STORAGE_DRIVER=s3, the app and the seed script keep files in an S3 bucket. Settings already in the
  * environment win; otherwise it is the local Supabase stack's own S3 endpoint and its `files` bucket.
+ * With STORAGE_DRIVER=local they are files in a directory on this machine.
  */
 export function localStorageEnv(): Record<string, string> {
+    if (process.env.STORAGE_DRIVER?.trim() === 'local') {
+        // A fixed directory, because the app and the seed script are separate processes that share it
+        return {
+            STORAGE_DRIVER: 'local',
+            GATEKEEP_DATA_DIR: process.env.GATEKEEP_DATA_DIR || path.join(os.tmpdir(), 'gatekeep-e2e-data'),
+            GATEKEEP_SECRET: process.env.GATEKEEP_SECRET || 'e2e-only-secret-e2e-only-secret-e2e-only-secret',
+        };
+    }
     if (process.env.STORAGE_DRIVER?.trim() !== 's3') return {};
     const status: Record<string, string> = process.env.S3_ENDPOINT ? {} : supabaseStatus();
     const env: Record<string, string | undefined> = {
