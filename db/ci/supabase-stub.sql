@@ -6,6 +6,10 @@ do $$ begin
   if not exists (select 1 from pg_roles where rolname = 'service_role') then create role service_role nologin bypassrls; end if;
 end $$;
 
+-- Supabase keeps uuid-ossp in its own schema, and the 2.x tables default to extensions.uuid_generate_v4()
+create schema if not exists extensions;
+create extension if not exists "uuid-ossp" schema extensions;
+
 create schema if not exists auth;
 create table if not exists auth.users (
   id uuid primary key default gen_random_uuid(),

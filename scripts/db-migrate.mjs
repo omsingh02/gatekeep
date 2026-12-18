@@ -33,6 +33,10 @@ async function applyFile(client, dir, file, log) {
             return false;
         }
         const source = file === BASELINE && (await is2x(client)) ? UPGRADE : file;
+        // 2.x decided who the owner was by OWNER_EMAILS as well as by app_metadata
+        if (source === UPGRADE) {
+            await client.query("SELECT set_config('gatekeep.owner_emails', $1, true)", [process.env.OWNER_EMAILS || '']);
+        }
         await client.query(readFileSync(join(dir, source), 'utf8'));
         // The upgrade also counts as the baseline
         await client.query('INSERT INTO public.gatekeep_migrations (name) SELECT unnest($1::text[])', [
@@ -71,6 +75,11 @@ async function main() {
     if (!process.env.DATABASE_URL) throw new Error('Set DATABASE_URL (in .env.local or the environment) first.');
 
     const client = new pg.Client({ connectionString: process.env.DATABASE_URL });
+    // The upgrade reports what it could not carry over with RAISE NOTICE (code 00000); skip Postgres's own
+    // notices such as "relation already exists, skipping"
+    client.on('notice', (notice) => {
+        if (notice.code === '00000') console.log(notice.message);
+    });
     await client.connect();
     try {
         const applied = await migrate(client, fileURLToPath(new URL('../db/migrations', import.meta.url)));
