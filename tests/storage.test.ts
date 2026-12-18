@@ -100,11 +100,11 @@ describe('supabase storage driver', () => {
 });
 
 describe('getStorage', () => {
-    it('refuses a driver that does not exist yet', () => {
+    it('refuses a driver that does not exist', () => {
         const globals = globalThis as unknown as { gatekeepStorage?: unknown };
         delete globals.gatekeepStorage;
-        vi.stubEnv('STORAGE_DRIVER', 'local');
-        expect(() => getStorage()).toThrow(/not available yet/);
+        vi.stubEnv('STORAGE_DRIVER', 'ftp');
+        expect(() => getStorage()).toThrow(/not a storage driver/);
         vi.unstubAllEnvs();
         expect(getStorage().files).toBeDefined();
     });
