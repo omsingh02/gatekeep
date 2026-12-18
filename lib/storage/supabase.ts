@@ -38,6 +38,17 @@ function bucketStore(bucket: Bucket, isPublic: boolean): Store {
             return { size: Number(metadata.size ?? 0), contentType: metadata.mimetype || null };
         },
 
+        async get(key) {
+            const { data, error } = await api().download(key);
+            if (error) {
+                // Supabase answers a missing object with an error body, not a status we can read here
+                const status = (error as { status?: number; statusCode?: string | number }).status ?? Number((error as { statusCode?: string }).statusCode);
+                if (status === 404 || /not found/i.test(error.message)) return null;
+                throw new StorageError('read stored file', error);
+            }
+            return { bytes: new Uint8Array(await data.arrayBuffer()), contentType: data.type || 'application/octet-stream' };
+        },
+
         async remove(keys) {
             if (keys.length === 0) return;
             const { error } = await api().remove(keys);

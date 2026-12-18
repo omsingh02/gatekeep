@@ -1,12 +1,14 @@
 import { defineConfig, devices } from '@playwright/test';
 import { existsSync } from 'node:fs';
-import { localSupabaseEnv } from './e2e/supabase-env';
+import { localStorageEnv, localSupabaseEnv } from './e2e/supabase-env';
 
 // End-to-end tests run the real app against a local Supabase (`npx supabase start`).
 // See CONTRIBUTING.md → "End-to-end tests".
 const PORT = 3304;
 const baseURL = `http://localhost:${PORT}`;
 const supabase = localSupabaseEnv();
+// STORAGE_DRIVER=s3 runs the same tests with files in an S3 bucket instead of Supabase Storage
+const storage = localStorageEnv();
 
 // Locally, prefer the system Chromium; CI uses the browser from `npx playwright install chromium`
 const systemChromium = process.env.CHROMIUM_PATH || (existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined);
@@ -35,6 +37,7 @@ export default defineConfig({
         reuseExistingServer: !process.env.CI,
         env: {
             ...supabase,
+            ...storage,
             NEXT_PUBLIC_APP_URL: baseURL,
             CRON_SECRET: 'e2e-cron-secret',
             // Keep emails in memory and expose them to the tests (app/api/test-support/emails)
