@@ -1,5 +1,5 @@
 import { createAdminClient } from '@/lib/supabase/admin';
-import { env } from '@/lib/env';
+import { getStorage } from '@/lib/storage';
 import type { Database, Tables } from '@/lib/types';
 import type { Sender } from '@/lib/email/messages';
 import { senderLabel, senderName } from './format';
@@ -69,7 +69,7 @@ export async function getInstanceHomepage(): Promise<InstanceHomepage> {
 }
 
 export function logoUrl(settings: Pick<OwnerSettings, 'logo_path'>): string | null {
-    return settings.logo_path ? `${env.supabase.url}/storage/v1/object/public/branding/${settings.logo_path}` : null;
+    return settings.logo_path ? getStorage().brand.publicUrl(settings.logo_path) : null;
 }
 
 export async function getOwnerEmail(ownerId: string): Promise<string | null> {

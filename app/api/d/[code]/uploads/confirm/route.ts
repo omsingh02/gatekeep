@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { getStorage } from '@/lib/storage';
 import { sanitizeFilename } from '@/lib/utils/sanitization';
 import { recordActivity } from '@/lib/deliveries/activity';
 import { readJson, serverError } from '@/lib/api/http';
@@ -29,20 +30,19 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
         }
 
         const admin = createAdminClient();
-        const { data: listed } = await admin.storage.from('files').list('', { search: path, limit: 1 });
-        const stored = listed?.find((entry) => entry.name === path);
+        const store = getStorage().files;
+        const stored = await store.head(path);
         if (!stored) {
             return NextResponse.json({ error: "That upload didn't finish. Try again.", code: 'ERR_NOT_UPLOADED' }, { status: 400 });
         }
         const { data: already } = await admin.from('files').select('id').eq('filename', path).maybeSingle();
         if (already) return NextResponse.json({ file: { id: already.id } });
 
-        const size = Number((stored.metadata as { size?: number } | null)?.size ?? 0);
-        const mimeType =
-            (stored.metadata as { mimetype?: string } | null)?.mimetype || (typeof body.mimeType === 'string' ? body.mimeType : '');
+        const size = stored.size;
+        const mimeType = stored.contentType || (typeof body.mimeType === 'string' ? body.mimeType : '');
         const problem = await uploadProblem(delivery, recipient, { filename: body.filename, size, mimeType });
         if (problem) {
-            await admin.storage.from('files').remove([path]);
+            await store.remove([path]).catch(() => undefined);
             return NextResponse.json({ error: problem, code: 'ERR_INVALID_FILE' }, { status: 400 });
         }
 
@@ -63,7 +63,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
             .select('id, original_filename, file_size')
             .single();
         if (error || !file) {
-            await admin.storage.from('files').remove([path]);
+            await store.remove([path]).catch(() => undefined);
             throw error ?? new Error('Insert failed');
         }
 

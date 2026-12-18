@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { jsonError, requireOwner, serverError } from '@/lib/api/http';
 import { getOwnerSettings, logoUrl } from '@/lib/deliveries/settings';
+import { getStorage } from '@/lib/storage';
 
 const ROUTE = '/api/settings/logo';
 const MAX_BYTES = 2 * 1024 * 1024;
@@ -32,14 +33,12 @@ export async function POST(request: NextRequest) {
         const admin = createAdminClient();
         const previous = await getOwnerSettings(user.id);
         const path = `${user.id}/logo-${Date.now()}.${type.ext}`;
-        const { error: uploadError } = await admin.storage
-            .from('branding')
-            .upload(path, bytes, { contentType: type.mime, cacheControl: '31536000', upsert: false });
-        if (uploadError) throw uploadError;
+        const brand = getStorage().brand;
+        await brand.put(path, bytes, { contentType: type.mime, cacheSeconds: 31536000 });
 
         const { error } = await admin.from('owner_settings').upsert({ owner_id: user.id, logo_path: path }, { onConflict: 'owner_id' });
         if (error) throw error;
-        if (previous.logo_path) await admin.storage.from('branding').remove([previous.logo_path]);
+        if (previous.logo_path) await brand.remove([previous.logo_path]).catch(() => undefined);
 
         return NextResponse.json({ logoUrl: logoUrl({ logo_path: path }) }, { status: 201 });
     } catch (err) {
@@ -55,7 +54,7 @@ export async function DELETE() {
         const previous = await getOwnerSettings(user.id);
         if (previous.logo_path) {
             await admin.from('owner_settings').update({ logo_path: null }).eq('owner_id', user.id);
-            await admin.storage.from('branding').remove([previous.logo_path]);
+            await getStorage().brand.remove([previous.logo_path]).catch(() => undefined);
         }
         return NextResponse.json({ ok: true });
     } catch (err) {
