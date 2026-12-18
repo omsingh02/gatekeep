@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { getStorage } from '@/lib/storage';
 import { logError, logWarning } from '@/lib/utils/logger';
 import { jsonError, readJson, requireOwner, serverError } from '@/lib/api/http';
 import { FILE_COLUMNS, loadOwnedFile, loadOwnedFolder, serializeFile } from '@/lib/files/library';
@@ -90,8 +91,9 @@ export async function DELETE(_request: NextRequest, { params }: Params) {
         const result = data?.[0];
         if (!result?.success || !result.filename) return NOT_FOUND();
 
-        const { error: storageError } = await admin.storage.from('files').remove([result.filename]);
-        if (storageError) {
+        try {
+            await getStorage().files.remove([result.filename]);
+        } catch {
             // The file is already gone from the owner's view; the stored copy can be cleaned up later
             logWarning(ROUTE, 'storage-deletion', 'Failed to delete from storage', { fileId: file.id.substring(0, 8) });
         }

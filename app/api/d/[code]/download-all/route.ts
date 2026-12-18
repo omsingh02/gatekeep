@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { getStorage } from '@/lib/storage';
 import { recordActivity } from '@/lib/deliveries/activity';
 import { accessProblem } from '@/lib/deliveries/deliveries';
 import { RECIPIENT_MESSAGES } from '@/lib/deliveries/labels';
@@ -58,12 +59,11 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
         // Someone already at their limit never reaches storage
         if (accessProblem(recipient, { forDownload: true }) === 'download_limit') return denyDownloadLimit();
 
+        const store = getStorage().files;
         const signed = await Promise.all(
             files.map(async (file) => {
-                const { data } = await admin.storage
-                    .from('files')
-                    .createSignedUrl(file.filename, URL_SECONDS, { download: file.original_filename });
-                return data ? { id: file.id, name: file.original_filename, size: file.file_size, url: data.signedUrl } : null;
+                const url = await store.downloadUrl(file.filename, { filename: file.original_filename, seconds: URL_SECONDS }).catch(() => null);
+                return url ? { id: file.id, name: file.original_filename, size: file.file_size, url } : null;
             }),
         );
         if (signed.some((s) => s === null)) {

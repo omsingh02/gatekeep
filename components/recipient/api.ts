@@ -140,7 +140,7 @@ export const recipientApi = {
             downloadCount: number;
         }>(`${base(code)}/download-all`, post()),
     startUpload: (code: string, file: { filename: string; size: number; mimeType: string }) =>
-        call<{ uploadUrl: string; token: string; path: string }>(`${base(code)}/uploads`, post(file)),
+        call<{ uploadUrl: string; path: string }>(`${base(code)}/uploads`, post(file)),
     confirmUpload: (code: string, file: { path: string; filename: string; mimeType: string }) =>
         call<{ file: UploadedFile }>(`${base(code)}/uploads/confirm`, post(file)),
     completeUploads: (code: string) => call<{ ok: true }>(`${base(code)}/uploads/complete`, post()),
