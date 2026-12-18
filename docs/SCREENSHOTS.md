@@ -5,7 +5,7 @@ data (Northwind, Acme, …). Nothing touches a real project, and every run produ
 
 ## Prerequisites
 
-- Docker (running) and Node 20.9+
+- Docker (running) and Node 22+
 - Chromium or Chrome — set `CHROMIUM_PATH` if it isn't at `/usr/bin/chromium`
   (e.g. `/Applications/Google Chrome.app/Contents/MacOS/Google Chrome` on macOS)
 

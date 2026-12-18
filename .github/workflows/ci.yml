@@ -66,6 +66,33 @@ jobs:
             echo "::endgroup::"
           done
 
+  database:
+    # The migration runner on an empty Postgres
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -h localhost"
+          --health-interval 5s --health-timeout 5s --health-retries 30
+    env:
+      PGHOST: localhost
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: postgres
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: db/ci/check-migrate.sh
+
   e2e:
     # Real browser against the real app and a local Supabase (auth, storage, database)
     runs-on: ubuntu-latest
