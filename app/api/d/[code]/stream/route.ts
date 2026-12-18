@@ -3,7 +3,7 @@ import type { RealtimeChannel } from '@supabase/supabase-js';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { RECIPIENT_MESSAGES } from '@/lib/deliveries/labels';
 import { requireRecipient, resolveDelivery } from '@/lib/deliveries/recipient-api';
-import { evaluateSession } from '@/lib/deliveries/session';
+import { evaluateSession, readSessionToken, recipientFromSession } from '@/lib/deliveries/session';
 
 export const dynamic = 'force-dynamic';
 
@@ -11,6 +11,7 @@ export const dynamic = 'force-dynamic';
  * GET /api/d/{code}/stream
  * Server-sent events for an open delivery page. Sends one `{ ended: true, reason, message }`
  * event when the recipient's access is removed, ends, or their session is replaced, then closes.
+ * A shared-password session isn't replaced by anyone else's: it ends only with the grant or on its own.
  */
 export async function GET(request: NextRequest, { params }: { params: Promise<{ code: string }> }) {
     const { code } = await params;
@@ -20,6 +21,9 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     if ('response' in signedIn) return signedIn.response;
     const { recipient, sender } = signedIn;
     const sessionHash = recipient.session_token_hash;
+    // Everyone who signed in with a shared password has their own session row, not the recipient's columns
+    const shared = recipient.kind === 'anyone';
+    const token = readSessionToken(request, resolved.delivery.short_code);
 
     const encoder = new TextEncoder();
     const admin = createAdminClient();
@@ -44,22 +48,32 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
                 }
             };
 
-            const check = (row: { removed_at: string | null; ends_at: string | null; session_expires_at: string | null; session_token_hash: string | null }) => {
+            const finish = (status: 'removed' | 'ended' | 'expired' | 'none') => {
                 if (closed) return;
-                const status = row.session_token_hash !== sessionHash ? 'expired' : evaluateSession(row);
-                if (status === 'ok') return;
                 const message =
                     status === 'removed'
                         ? RECIPIENT_MESSAGES.removed(sender.name)
                         : status === 'ended'
                           ? RECIPIENT_MESSAGES.ended(sender.name)
                           : RECIPIENT_MESSAGES.sessionEnded;
-                controller.enqueue(encoder.encode(`data: ${JSON.stringify({ ended: true, reason: status, message })}\n\n`));
+                const reason = status === 'none' ? 'expired' : status;
+                controller.enqueue(encoder.encode(`data: ${JSON.stringify({ ended: true, reason, message })}\n\n`));
                 close();
+            };
+
+            const check = (row: { removed_at: string | null; ends_at: string | null; session_expires_at: string | null; session_token_hash: string | null }) => {
+                if (closed) return;
+                const status = row.session_token_hash !== sessionHash ? 'expired' : evaluateSession(row);
+                if (status !== 'ok') finish(status);
             };
 
             const recheck = async () => {
                 if (closed) return;
+                if (shared) {
+                    const session = await recipientFromSession(resolved.delivery.id, token);
+                    if (session.status !== 'ok') finish(session.status);
+                    return;
+                }
                 const { data } = await admin
                     .from('delivery_recipients')
                     .select('removed_at, ends_at, session_expires_at, session_token_hash')
@@ -75,7 +89,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
                 .on(
                     'postgres_changes',
                     { event: 'UPDATE', schema: 'public', table: 'delivery_recipients', filter: `id=eq.${recipient.id}` },
-                    (payload) => check(payload.new as Parameters<typeof check>[0]),
+                    (payload) => (shared ? void recheck() : check(payload.new as Parameters<typeof check>[0])),
                 )
                 // A change made while the channel was still joining isn't delivered: look once it's live
                 .subscribe((status) => {

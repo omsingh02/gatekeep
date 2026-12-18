@@ -135,6 +135,14 @@ type VerificationCodesRow = {
     created_at: Timestamp;
 };
 
+type DeliverySessionsRow = {
+    id: string;
+    recipient_id: string;
+    token_hash: string;
+    expires_at: Timestamp;
+    created_at: Timestamp;
+};
+
 type ActivityRow = {
     id: string;
     owner_id: string;
@@ -245,6 +253,14 @@ export type Database = {
                     { foreignKeyName: 'verification_codes_recipient_id_fkey'; columns: ['recipient_id']; isOneToOne: false; referencedRelation: 'delivery_recipients'; referencedColumns: ['id'] },
                 ];
             };
+            delivery_sessions: {
+                Row: DeliverySessionsRow;
+                Insert: InsertOf<DeliverySessionsRow, 'recipient_id' | 'token_hash' | 'expires_at'>;
+                Update: Partial<DeliverySessionsRow>;
+                Relationships: [
+                    { foreignKeyName: 'delivery_sessions_recipient_id_fkey'; columns: ['recipient_id']; isOneToOne: false; referencedRelation: 'delivery_recipients'; referencedColumns: ['id'] },
+                ];
+            };
             activity: {
                 Row: ActivityRow;
                 Insert: InsertOf<ActivityRow, 'owner_id' | 'type'>;
@@ -274,6 +290,14 @@ export type Database = {
             gk_count_download: { Args: { p_recipient_id: string }; Returns: number };
             gk_count_open: { Args: { p_recipient_id: string }; Returns: number };
             gk_library_totals: { Args: { p_owner: string }; Returns: { file_count: number; total_size: number }[] };
+            gk_claim_code_attempt: {
+                Args: { p_recipient_id: string; p_max_attempts: number };
+                Returns: { claim_status: 'claimed' | 'too_many' | 'expired'; claim_id: string | null; claim_hash: string | null }[];
+            };
+            gk_issue_code: {
+                Args: { p_recipient_id: string; p_code_hash: string; p_expires_at: string; p_max_codes: number; p_window_seconds: number };
+                Returns: boolean;
+            };
         };
         Enums: Record<never, never>;
         CompositeTypes: Record<never, never>;

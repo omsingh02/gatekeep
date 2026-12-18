@@ -22,7 +22,7 @@ export default defineConfig({
     reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
     use: {
         baseURL,
-        // The local Supabase is plain http, which the production CSP (https://*.supabase.co) doesn't allow
+        // The CSP allows only the Supabase URL the app was built with (https://*.supabase.co if unset); don't depend on the build having the local http one
         bypassCSP: true,
         trace: 'retain-on-failure',
         launchOptions: systemChromium && !process.env.CI ? { executablePath: systemChromium } : {},

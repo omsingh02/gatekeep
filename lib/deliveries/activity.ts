@@ -80,19 +80,29 @@ export function runAfterResponse(task: () => Promise<void>): void {
 export const MAX_FAILURES_PER_IP = 20;
 export const MAX_FAILURES_PER_DELIVERY = 100;
 const FAILURE_WINDOW_MS = 15 * 60 * 1000;
+/** Everything a person can get wrong while signing in; each IP is limited on all of it. */
 const GUESS_REASONS: ActivityReason[] = ['wrong_password', 'wrong_code', 'not_on_delivery'];
+/**
+ * What counts toward a delivery's own limit: guesses at a secret that exists. Someone who isn't a recipient
+ * ('not_on_delivery') isn't guessing anything, and counting them would let anyone with the link lock every
+ * recipient out of a delivery by sending a hundred made-up names. Each IP is still limited on them.
+ */
+const DELIVERY_GUESS_REASONS: ActivityReason[] = ['wrong_password', 'wrong_code'];
 
 export async function guessingThrottled(deliveryId: string, ip: string): Promise<boolean> {
     const admin = createAdminClient();
     const since = new Date(Date.now() - FAILURE_WINDOW_MS).toISOString();
-    const recent = () =>
+    const recent = (reasons: ActivityReason[]) =>
         admin
             .from('activity')
             .select('id', { count: 'exact', head: true })
             .eq('type', 'denied')
-            .in('reason', GUESS_REASONS)
+            .in('reason', reasons)
             .gte('created_at', since);
-    const [byIp, byDelivery] = await Promise.all([recent().eq('ip', ip), recent().eq('delivery_id', deliveryId)]);
+    const [byIp, byDelivery] = await Promise.all([
+        recent(GUESS_REASONS).eq('ip', ip),
+        recent(DELIVERY_GUESS_REASONS).eq('delivery_id', deliveryId),
+    ]);
     return (byIp.count ?? 0) >= MAX_FAILURES_PER_IP || (byDelivery.count ?? 0) >= MAX_FAILURES_PER_DELIVERY;
 }
 

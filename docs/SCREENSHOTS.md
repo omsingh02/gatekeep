@@ -74,8 +74,9 @@ Options: `--no-build` reuses an app already running at `NEXT_PUBLIC_APP_URL` (it
 `EMAIL_TRANSPORT=memory` and `E2E_TEST_SUPPORT=1`); `--only=delivery,activity` re-captures just those images.
 PNGs are losslessly recompressed with `optipng` when it is installed.
 
-The screenshot browser bypasses the app's Content-Security-Policy, which only allows `https://*.supabase.co`
-and so blocks the plain-http local Supabase. Production is unaffected.
+The screenshot browser bypasses the app's Content-Security-Policy, which allows only the Supabase URL the app
+was built with (or `https://*.supabase.co` if that wasn't set), so a build made without the local URL would
+block the plain-http local Supabase. Production is unaffected.
 
 ## 4. Stop
 

@@ -27,63 +27,61 @@ export type CodeCheck = 'ok' | 'wrong' | 'expired' | 'too_many';
 
 type CodeRow = Pick<Tables<'verification_codes'>, 'code_hash' | 'expires_at' | 'attempts' | 'consumed_at'>;
 
+/** Whether a submitted code is the one that was stored. Compares in constant time. */
+function codeMatches(storedHash: string, submitted: string, recipientId: string): boolean {
+    const expected = Buffer.from(storedHash, 'hex');
+    const actual = Buffer.from(hashCode(submitted.replace(/\D/g, ''), recipientId), 'hex');
+    return expected.length === actual.length && timingSafeEqual(expected, actual);
+}
+
 /** Pure decision for a submitted code against the latest code row. Exported for tests. */
 export function evaluateCode(row: CodeRow | null, submitted: string, recipientId: string, now = Date.now()): CodeCheck {
     if (!row || row.consumed_at) return 'expired';
     if (new Date(row.expires_at).getTime() <= now) return 'expired';
     if (row.attempts >= CODE_MAX_ATTEMPTS) return 'too_many';
-    const expected = Buffer.from(row.code_hash, 'hex');
-    const actual = Buffer.from(hashCode(submitted.replace(/\D/g, ''), recipientId), 'hex');
-    return expected.length === actual.length && timingSafeEqual(expected, actual) ? 'ok' : 'wrong';
+    return codeMatches(row.code_hash, submitted, recipientId) ? 'ok' : 'wrong';
 }
 
-/** Create a code for a recipient, unless they've had too many recently. Returns the code or null. */
+/**
+ * Create a code for a recipient, unless they've had too many recently. Returns the code or null.
+ * The limit is checked and the code stored in one database step, so requests that arrive together
+ * can't each pass it.
+ */
 export async function issueCode(recipientId: string): Promise<string | null> {
-    const admin = createAdminClient();
-    const since = new Date(Date.now() - RESEND_WINDOW_MS).toISOString();
-    const { data: recent } = await admin
-        .from('verification_codes')
-        .select('created_at')
-        .eq('recipient_id', recipientId)
-        .gte('created_at', since);
-    if (!canSendAnotherCode((recent ?? []).map((r) => r.created_at))) return null;
-
     const code = generateCode();
-    // A new code replaces any earlier one that's still open
-    await admin
-        .from('verification_codes')
-        .update({ consumed_at: new Date().toISOString() })
-        .eq('recipient_id', recipientId)
-        .is('consumed_at', null);
-    const { error } = await admin.from('verification_codes').insert({
-        recipient_id: recipientId,
-        code_hash: hashCode(code, recipientId),
-        expires_at: new Date(Date.now() + CODE_TTL_MS).toISOString(),
+    const { data, error } = await createAdminClient().rpc('gk_issue_code', {
+        p_recipient_id: recipientId,
+        p_code_hash: hashCode(code, recipientId),
+        p_expires_at: new Date(Date.now() + CODE_TTL_MS).toISOString(),
+        p_max_codes: RESEND_MAX,
+        p_window_seconds: RESEND_WINDOW_MS / 1000,
     });
     if (error) throw error;
-    return code;
+    return data ? code : null;
 }
 
-/** Check a submitted code; counts the attempt and consumes the code on success. */
+/**
+ * Check a submitted code. The guess is counted before it is compared, in one database step, so a code
+ * allows CODE_MAX_ATTEMPTS guesses in total however many requests arrive at once; a correct guess then
+ * consumes the code, and only one request can do that.
+ */
 export async function checkCode(recipientId: string, submitted: string): Promise<CodeCheck> {
     const admin = createAdminClient();
-    const { data: row } = await admin
-        .from('verification_codes')
-        .select('*')
-        .eq('recipient_id', recipientId)
-        .is('consumed_at', null)
-        .order('created_at', { ascending: false })
-        .limit(1)
-        .maybeSingle();
-
-    const result = evaluateCode(row, submitted, recipientId);
-    if (!row) return result;
-    if (result === 'ok') {
-        await admin.from('verification_codes').update({ consumed_at: new Date().toISOString() }).eq('id', row.id);
-    } else if (result === 'wrong') {
-        await admin.from('verification_codes').update({ attempts: row.attempts + 1 }).eq('id', row.id);
+    const { data, error } = await admin.rpc('gk_claim_code_attempt', { p_recipient_id: recipientId, p_max_attempts: CODE_MAX_ATTEMPTS });
+    if (error) throw error;
+    const claim = data?.[0];
+    if (!claim || claim.claim_status !== 'claimed' || !claim.claim_id || !claim.claim_hash) {
+        return claim?.claim_status === 'too_many' ? 'too_many' : 'expired';
     }
-    return result;
+    if (!codeMatches(claim.claim_hash, submitted, recipientId)) return 'wrong';
+
+    const { data: consumed } = await admin
+        .from('verification_codes')
+        .update({ consumed_at: new Date().toISOString() })
+        .eq('id', claim.claim_id)
+        .is('consumed_at', null)
+        .select('id');
+    return consumed?.length ? 'ok' : 'expired';
 }
 
 /** Spend the same time as a real check when there's no recipient to check against. */

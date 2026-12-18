@@ -5,6 +5,54 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+**Apply the new migrations** (`20261214000000_shared-password-sessions.sql` and
+`20261214000100_atomic-email-codes.sql`) before deploying. See [Later upgrades](docs/DEPLOYMENT.md#later-upgrades).
+
+### Security
+
+- **Next.js 16.4.0 → 16.4.5.** `npm audit` reported a critical advisory range (16.0.0 to 16.4.4) that includes
+  the version this release was pinned to. The smallest change that clears it is this patch bump, with no
+  code changes. By reading the code, the image-optimization remote-code-execution advisory
+  (GHSA-2464-fhr4-w9xw) isn't reachable here: no remote image sources are configured, `next/image` is only
+  given the app's own PNGs, and the Docker image is Alpine while the advisory names glibc. Update anyway.
+- **`semver` 7.8.5 → 7.8.6 (nested under `sharp`).** A range-parsing ReDoS advisory (GHSA-rfgr-cjwv-66j6); lockfile
+  only. `npm audit --omit=dev` reports no vulnerabilities after both updates.
+- **Email-code limits held only for one request at a time.** The app read a code's attempt count, compared,
+  then wrote the count back, and counted recent codes before storing a new one. Requests arriving together
+  all saw the same numbers, so a burst could try far more than 5 guesses on one code, send more than 3
+  codes, or use one code twice. Guesses are now counted, and codes issued, in single database steps under a
+  row lock (`gk_claim_code_attempt`, `gk_issue_code`). On PostgreSQL 16 with 50 parallel sessions making
+  1,000 guesses at one code, the old read-then-write shape evaluated 391 of them; the new function, 5.
+
+### Fixed
+
+- **Self-hosted and custom-domain Supabase couldn't sign in.** The Content-Security-Policy only allowed
+  `https://*.supabase.co`, but sign-in, two-factor, password reset and uploads call Supabase straight from the
+  browser, so any Supabase on another domain was blocked. The policy now allows exactly the project in
+  `NEXT_PUBLIC_SUPABASE_URL` (read when the app is built, so rebuild after changing it), and no longer every
+  `*.supabase.co` project. If the variable is missing or isn't a URL, it falls back to `https://*.supabase.co`
+  as before.
+- **A download was counted even when the file couldn't be delivered.** The count was taken before the signed
+  URL was requested, so a storage error returned 502 and still used a download. With a limit of 1 that left
+  the recipient locked out until you reset it. Single files and **Download all** are now counted after
+  their URLs are signed.
+- **A download limit could be skipped for any file by asking for a preview.** The files API treated every
+  request that wasn't `download` as a free preview, whatever the file type, so a recipient could fetch a
+  zip, for example, without ever counting. The action must now be `preview` or `download`, and a preview is
+  only handed out for a file the page can show. (Previews of those files are still free and still return the
+  whole file; see the note on download limits in SECURITY.md.)
+- **Anyone with a delivery link could lock all its recipients out of signing in.** The per-delivery limit on
+  failed guesses (100 per 15 minutes) counted made-up names as well, so a hundred requests with names that
+  aren't on the delivery blocked every new sign-in for the window. It now counts only wrong passwords and
+  codes for people who are on the delivery; each IP is still limited on everything. Knowing a recipient's
+  name or email, or the shared password, still lets someone use the limit this way (the limit is what stops
+  guessing a password across many IPs).
+- **"Anyone with the password" signed people out of each other.** Everyone who knows a shared password uses
+  one recipient, and its single session was replaced by each new sign-in, so two people opening the same
+  delivery kept ending each other's page. Each person now gets their own session (`delivery_sessions`).
+  A named person still has one session at a time, and removing access, an end date or a new password still
+  ends every session of a shared password.
+
 ## [2.1.1] — 2026-10-09
 
 **Apply the new migration** (`20261009000400_folder-names-and-library-totals.sql`) before deploying. See

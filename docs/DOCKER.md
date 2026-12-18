@@ -29,6 +29,8 @@ The app listens on `http://localhost:3000`. Compose starts two services:
 
 - `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` and `NEXT_PUBLIC_APP_URL` are inlined into the
   browser bundle **at build time**. Changing them requires `docker compose up -d --build`.
+  `NEXT_PUBLIC_SUPABASE_URL` also sets the Content-Security-Policy, so a Supabase that isn't on `supabase.co`
+  (self-hosted, or a custom domain) works once it is set before the build.
 - `SUPABASE_SERVICE_ROLE_KEY`, `OWNER_EMAILS`, `RESEND_API_KEY`, `EMAIL_FROM`, `GATEKEEP_TIMEZONE` and
   `CRON_SECRET` are read **at runtime** from `.env` and are never baked into the image.
 

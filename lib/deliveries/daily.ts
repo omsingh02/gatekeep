@@ -5,6 +5,7 @@ import { logError } from '@/lib/utils/logger';
 import { deliveryUrl } from './format';
 import { notifyPendingUploads } from './notifications';
 import { getSender, type SenderIdentity } from './settings';
+import { purgeExpiredSessions } from './session';
 import { purgeOldCodes } from './verification';
 
 /** Recipients whose access ends within this window get one reminder. */
@@ -55,8 +56,8 @@ export async function sendEndingSoonNotices(): Promise<number> {
     return sent;
 }
 
-export async function runDailyJobs(): Promise<{ endingSoonSent: number; codesPurged: number; uploadNotices: number }> {
-    const [endingSoonSent, codesPurged, uploadNotices] = await Promise.all([
+export async function runDailyJobs(): Promise<{ endingSoonSent: number; codesPurged: number; sessionsPurged: number; uploadNotices: number }> {
+    const [endingSoonSent, codesPurged, sessionsPurged, uploadNotices] = await Promise.all([
         sendEndingSoonNotices().catch((err) => {
             logError('daily', undefined, 'ending-soon', err);
             return 0;
@@ -65,10 +66,14 @@ export async function runDailyJobs(): Promise<{ endingSoonSent: number; codesPur
             logError('daily', undefined, 'purge-codes', err);
             return 0;
         }),
+        purgeExpiredSessions().catch((err) => {
+            logError('daily', undefined, 'purge-sessions', err);
+            return 0;
+        }),
         notifyPendingUploads().catch((err) => {
             logError('daily', undefined, 'pending-uploads', err);
             return 0;
         }),
     ]);
-    return { endingSoonSent, codesPurged, uploadNotices };
+    return { endingSoonSent, codesPurged, sessionsPurged, uploadNotices };
 }

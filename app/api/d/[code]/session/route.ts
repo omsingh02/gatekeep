@@ -134,7 +134,7 @@ export async function POST(request: NextRequest, { params }: Params) {
             return deny(RECIPIENT_MESSAGES.ended(sender.name), 403, 'ERR_ENDED');
         }
 
-        const { token, expiresAt } = await startSession(recipient.id);
+        const { token, expiresAt } = await startSession(recipient);
         await admin.rpc('gk_count_open', { p_recipient_id: recipient.id });
         await recordActivity({
             ownerId: delivery.owner_id,
@@ -161,8 +161,9 @@ export async function DELETE(request: NextRequest, { params }: Params) {
         const { code } = await params;
         const resolved = await resolveDelivery(code);
         if ('response' in resolved) return resolved.response;
-        const session = await recipientFromSession(resolved.delivery.id, readSessionToken(request, resolved.delivery.short_code));
-        if (session.status === 'ok') await endSession(session.recipient.id);
+        const token = readSessionToken(request, resolved.delivery.short_code);
+        const session = await recipientFromSession(resolved.delivery.id, token);
+        if (session.status === 'ok') await endSession(session.recipient, token);
         const response = NextResponse.json({ ok: true });
         clearSessionCookie(response, resolved.delivery.short_code);
         return response;

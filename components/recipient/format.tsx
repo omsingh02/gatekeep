@@ -11,29 +11,15 @@ import {
 } from 'lucide-react';
 import { cn } from '@/components/ds';
 import { formatFileSize, getFileExtension } from '@/lib/utils/fileTypes';
+import { OFFICE_TYPE as OFFICE, previewKind, type PreviewKind } from '@/lib/utils/previewKind';
 
-export { formatFileSize };
+export { formatFileSize, previewKind };
+export type { PreviewKind };
 
-export type PreviewKind = 'image' | 'video' | 'audio' | 'pdf' | 'text' | 'office' | 'none';
-
-const TEXT_TYPES = new Set(['application/json', 'application/javascript', 'application/xml', 'text/javascript']);
-const OFFICE = /officedocument|msword|ms-excel|ms-powerpoint/;
 const SPREADSHEET = /spreadsheet|ms-excel|text\/csv/;
 const SLIDES = /presentation|ms-powerpoint/;
 const ARCHIVE = /zip|tar|gzip|rar|7z/;
 const CODE = /json|javascript|xml|html|css/;
-
-/** How a file can be shown in the browser. */
-export function previewKind(mimeType: string): PreviewKind {
-    const mime = mimeType.toLowerCase();
-    if (mime.startsWith('image/')) return 'image';
-    if (mime.startsWith('video/')) return 'video';
-    if (mime.startsWith('audio/')) return 'audio';
-    if (mime === 'application/pdf') return 'pdf';
-    if (mime.startsWith('text/') || TEXT_TYPES.has(mime)) return 'text';
-    if (OFFICE.test(mime)) return 'office';
-    return 'none';
-}
 
 /** Monochrome file-type icon (docs/DESIGN.md: no per-type colours). One stable component, never created in render. */
 export function FileTypeIcon({ mimeType, className = 'h-5 w-5' }: { mimeType: string; className?: string }) {

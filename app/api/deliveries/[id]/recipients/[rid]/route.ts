@@ -8,6 +8,7 @@ import { generateReadablePassword } from '@/lib/deliveries/codes';
 import { NO_EMAIL_FOR_CODES, parseDownloadLimit, parseEndsAt } from '@/lib/deliveries/deliveries';
 import { isUuid, jsonError, readJson, requireOwner, serverError } from '@/lib/api/http';
 import { loadOwnedDelivery, recipientResult } from '@/lib/deliveries/owner';
+import { endAllSessions } from '@/lib/deliveries/session';
 import { getSender } from '@/lib/deliveries/settings';
 import type { Database } from '@/lib/types';
 
@@ -99,6 +100,8 @@ export async function PATCH(request: NextRequest, { params }: Params) {
             .select('*')
             .single();
         if (error || !updated) throw error ?? new Error('Update failed');
+        // A shared password's sessions live in their own table: a new password signs all of them out
+        if (endSession) await endAllSessions(recipient.id);
 
         const sender = await getSender(user.id);
         return NextResponse.json({
