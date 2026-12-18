@@ -66,10 +66,46 @@ jobs:
             echo "::endgroup::"
           done
 
+  database:
+    # The migration runner on an empty Postgres
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -h localhost"
+          --health-interval 5s --health-timeout 5s --health-retries 30
+    env:
+      PGHOST: localhost
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: postgres
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: db/ci/check-migrate.sh
+
   e2e:
-    # Real browser against the real app and a local Supabase (auth, storage, database)
+    # Real browser against the real app and a local Supabase (auth, storage, database). The second run keeps
+    # the files in an S3 bucket instead (the local Supabase's own S3 endpoint), the third on the runner's disk
+    # (see localStorageEnv in e2e/supabase-env.ts)
+    name: ${{ matrix.storage == 'supabase' && 'e2e' || format('e2e ({0})', matrix.storage) }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        storage: [supabase, s3, local]
+    env:
+      STORAGE_DRIVER: ${{ matrix.storage }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -88,7 +124,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.storage }}
           path: |
             playwright-report/
             test-results/

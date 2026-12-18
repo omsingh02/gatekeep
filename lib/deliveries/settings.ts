@@ -1,4 +1,5 @@
 import { createAdminClient } from '@/lib/supabase/admin';
+import { getStorage } from '@/lib/storage';
 import { env } from '@/lib/env';
 import type { Database, Tables } from '@/lib/types';
 import type { Sender } from '@/lib/email/messages';
@@ -68,8 +69,15 @@ export async function getInstanceHomepage(): Promise<InstanceHomepage> {
     }
 }
 
+/**
+ * Where the logo is shown from: its public storage URL if the driver has one, otherwise the app's own
+ * /brand/logo (absolute, because emails use it too). The stored file's name carries a timestamp, so it
+ * tells browsers when there is a new logo.
+ */
 export function logoUrl(settings: Pick<OwnerSettings, 'logo_path'>): string | null {
-    return settings.logo_path ? `${env.supabase.url}/storage/v1/object/public/branding/${settings.logo_path}` : null;
+    if (!settings.logo_path) return null;
+    const version = settings.logo_path.split('/').pop() ?? '';
+    return getStorage().brand.publicUrl(settings.logo_path) ?? `${env.app.url}/brand/logo?v=${encodeURIComponent(version)}`;
 }
 
 export async function getOwnerEmail(ownerId: string): Promise<string | null> {

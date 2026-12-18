@@ -9,6 +9,11 @@ services:
         NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL}
     # Runtime secrets (service-role key, Resend, CRON_SECRET) come only from .env
     env_file: .env
+    environment:
+      # Where STORAGE_DRIVER=local keeps files (unused with the other drivers)
+      GATEKEEP_DATA_DIR: /data
+    volumes:
+      - gatekeep-data:/data
     ports:
       - "3000:3000"
     restart: unless-stopped
@@ -29,3 +34,6 @@ services:
           sleep 86400
         done
     restart: unless-stopped
+
+volumes:
+  gatekeep-data:

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { randomUUID } from 'node:crypto';
-import { createAdminClient } from '@/lib/supabase/admin';
+import { getStorage } from '@/lib/storage';
 import { getFileExtension } from '@/lib/utils/fileTypes';
 import { rateLimit } from '@/lib/utils/ratelimit';
 import { clientInfo } from '@/lib/deliveries/activity';
@@ -35,12 +35,14 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
 
         const extension = getFileExtension(body.filename as string);
         const path = `${Date.now()}-${randomUUID()}${extension ? `.${extension}` : ''}`;
-        const { data, error } = await createAdminClient().storage.from('files').createSignedUploadUrl(path);
-        if (error || !data) {
+        const uploadUrl = await getStorage()
+            .files.uploadUrl(path, { contentType: body.mimeType as string, size: body.size as number })
+            .catch(() => null);
+        if (!uploadUrl) {
             return NextResponse.json({ error: "We couldn't start the upload. Try again in a moment.", code: 'ERR_STORAGE' }, { status: 502 });
         }
 
-        return NextResponse.json({ uploadUrl: data.signedUrl, token: data.token, path: data.path });
+        return NextResponse.json({ uploadUrl, path });
     } catch (err) {
         return serverError('/api/d/[code]/uploads', undefined, 'POST', err);
     }

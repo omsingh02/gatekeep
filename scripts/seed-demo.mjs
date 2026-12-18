@@ -4,10 +4,13 @@
 //        npm run seed:demo -- --force (allow a non-local Supabase URL — this wipes the demo admin's data!)
 // Re-running is safe: the demo admin and everything they own is deleted and recreated.
 import { createClient } from '@supabase/supabase-js';
+import { AwsClient } from 'aws4fetch';
 import bcrypt from 'bcryptjs';
 import { chromium } from 'playwright-core';
 import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
+import { mkdir, rm, writeFile } from 'node:fs/promises';
+import path from 'node:path';
 import { execSync } from 'node:child_process';
 
 for (const file of ['.env.demo', '.env.local']) {
@@ -47,6 +50,85 @@ const DEMO_ADMIN = { email: 'demo@gatekeep.dev', password: 'gatekeep-demo' };
 const DEMO_SHARE = { shortCode: 'aB3xY9', recipient: 'maya@northwind.example', password: 'northwind-preview' };
 
 const supabase = createClient(url, serviceKey, { auth: { autoRefreshToken: false, persistSession: false } });
+
+// The demo files go where the app keeps files: Supabase Storage, the S3 bucket with STORAGE_DRIVER=s3 (same S3_*
+// settings as the app; the addressing mirrors lib/storage/s3.ts), or a directory with STORAGE_DRIVER=local
+function s3Client() {
+    const missing = ['S3_ENDPOINT', 'S3_BUCKET', 'S3_ACCESS_KEY_ID', 'S3_SECRET_ACCESS_KEY'].filter((name) => !process.env[name]?.trim());
+    if (missing.length) {
+        console.error(`STORAGE_DRIVER=s3 needs ${missing.join(', ')}.`);
+        process.exit(1);
+    }
+    const endpoint = new URL(process.env.S3_ENDPOINT.trim());
+    const bucket = process.env.S3_BUCKET.trim();
+    const pathStyle = /^(1|true|yes|on)$/i.test(process.env.S3_FORCE_PATH_STYLE?.trim() ?? '');
+    const aws = new AwsClient({
+        accessKeyId: process.env.S3_ACCESS_KEY_ID.trim(),
+        secretAccessKey: process.env.S3_SECRET_ACCESS_KEY.trim(),
+        service: 's3',
+        region: process.env.S3_REGION?.trim() || 'us-east-1',
+    });
+    const basePath = endpoint.pathname.replace(/\/+$/, '');
+    const root = pathStyle ? `${endpoint.origin}${basePath}/${bucket}` : `${endpoint.protocol}//${bucket}.${endpoint.host}${basePath}`;
+    const urlOf = (key) => `${root}/${encodeURIComponent(key)}`;
+    return {
+        async put(key, body, contentType) {
+            const response = await aws.fetch(urlOf(key), { method: 'PUT', body, headers: { 'Content-Type': contentType } });
+            if (!response.ok) throw new Error(`Storing ${key} in S3 failed: HTTP ${response.status}`);
+        },
+        async remove(keys) {
+            for (const key of keys) {
+                const response = await aws.fetch(urlOf(key), { method: 'DELETE' });
+                if (!response.ok && response.status !== 404) throw new Error(`Removing ${key} from S3 failed: HTTP ${response.status}`);
+            }
+        },
+    };
+}
+const s3 = process.env.STORAGE_DRIVER?.trim() === 's3' ? s3Client() : null;
+
+// STORAGE_DRIVER=local: <GATEKEEP_DATA_DIR>/files/<key>, with the content type in
+// <GATEKEEP_DATA_DIR>/.meta/files/<key>.json, as lib/storage/local.ts lays them out
+function diskClient() {
+    const dir = process.env.GATEKEEP_DATA_DIR?.trim();
+    if (!dir || !path.isAbsolute(dir)) {
+        console.error('STORAGE_DRIVER=local needs GATEKEEP_DATA_DIR, an absolute path.');
+        process.exit(1);
+    }
+    const fileOf = (key) => {
+        if (!key || key.split('/').some((part) => part === '' || part === '.' || part === '..')) throw new Error(`${key} is not a storage key`);
+        return { file: path.join(dir, 'files', key), meta: path.join(dir, '.meta', 'files', `${key}.json`) };
+    };
+    return {
+        async put(key, body, contentType) {
+            const { file, meta } = fileOf(key);
+            await mkdir(path.dirname(file), { recursive: true });
+            await mkdir(path.dirname(meta), { recursive: true });
+            await writeFile(meta, JSON.stringify({ contentType }));
+            await writeFile(file, body);
+        },
+        async remove(keys) {
+            for (const key of keys) {
+                const { file, meta } = fileOf(key);
+                await rm(file, { force: true });
+                await rm(meta, { force: true });
+            }
+        },
+    };
+}
+const disk = process.env.STORAGE_DRIVER?.trim() === 'local' ? diskClient() : null;
+
+async function removeStored(keys) {
+    if (s3) await s3.remove(keys);
+    else if (disk) await disk.remove(keys);
+    else await supabase.storage.from('files').remove(keys);
+}
+
+async function putStored(key, body, contentType) {
+    if (s3) return s3.put(key, body, contentType);
+    if (disk) return disk.put(key, body, contentType);
+    const { error } = await supabase.storage.from('files').upload(key, body, { contentType });
+    if (error) throw error;
+}
 const HOUR = 3600 * 1000;
 const DAY = 24 * HOUR;
 const now = Date.now();
@@ -126,7 +208,7 @@ async function resetDemoAdmin() {
     const existing = list.users.find((u) => u.email === DEMO_ADMIN.email);
     if (existing) {
         const { data: oldFiles } = await supabase.from('files').select('filename').eq('uploaded_by', existing.id);
-        if (oldFiles?.length) await supabase.storage.from('files').remove(oldFiles.map((f) => f.filename));
+        if (oldFiles?.length) await removeStored(oldFiles.map((f) => f.filename));
         // Cascades to folders, files, grants and access logs
         const { error: deleteError } = await supabase.auth.admin.deleteUser(existing.id);
         if (deleteError) throw deleteError;
@@ -186,8 +268,7 @@ async function main() {
         const storageName = `${now - f.ageH * HOUR}-${randomUUID()}.${ext}`;
         // Files we never preview get a few placeholder bytes; sizes shown in the UI are realistic
         const body = f.body ?? Buffer.from(`Gatekeep demo placeholder for ${f.name}\n`);
-        const { error: uploadError } = await supabase.storage.from('files').upload(storageName, body, { contentType: f.mime });
-        if (uploadError) throw uploadError;
+        await putStored(storageName, body, f.mime);
         const { data, error } = await supabase.from('files').insert({
             filename: storageName,
             original_filename: f.name,

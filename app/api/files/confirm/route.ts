@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { getStorage } from '@/lib/storage';
 import { validateFileMetadata } from '@/lib/utils/fileTypes';
 import { sanitizeFilename } from '@/lib/utils/sanitization';
 import { jsonError, readJson, requireOwner, serverError } from '@/lib/api/http';
@@ -28,13 +29,12 @@ export async function POST(request: NextRequest) {
         }
 
         const admin = createAdminClient();
-        const { data: listed, error: listError } = await admin.storage.from('files').list('', { search: path, limit: 1 });
-        if (listError) throw listError;
-        const stored = listed?.find((entry) => entry.name === path);
+        const store = getStorage().files;
+        const stored = await store.head(path);
         if (!stored) return jsonError(FILE_MESSAGES.uploadNotFinished, 400, 'ERR_NOT_UPLOADED');
-        const discard = () => admin.storage.from('files').remove([path]);
+        const discard = () => store.remove([path]).catch(() => undefined);
 
-        const size = Number((stored.metadata as { size?: number } | null)?.size ?? 0);
+        const size = stored.size;
         const valid = validateFileMetadata(name, size, mimeType);
         if (!valid.valid) {
             await discard();

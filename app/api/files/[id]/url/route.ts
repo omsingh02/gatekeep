@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { getStorage } from '@/lib/storage';
 import { logError } from '@/lib/utils/logger';
 import { isUuid, jsonError, requireOwner, serverError } from '@/lib/api/http';
 import { FILE_MESSAGES } from '@/lib/files/rules';
@@ -37,15 +38,19 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
         if (!file) return NOT_FOUND();
 
         const seconds = signedUrlSeconds(action, file.mime_type);
-        const { data: signed, error } = await createAdminClient()
-            .storage.from('files')
-            .createSignedUrl(file.filename, seconds, { download: action === 'download' ? file.original_filename : undefined });
-        if (error || !signed) {
+        const store = getStorage().files;
+        let url: string;
+        try {
+            url =
+                action === 'download'
+                    ? await store.downloadUrl(file.filename, { filename: file.original_filename, seconds })
+                    : await store.previewUrl(file.filename, seconds);
+        } catch (error) {
             logError(ROUTE, user.id, 'create-signed-url', error, { fileId: file.id.substring(0, 8) });
             return jsonError(FILE_MESSAGES.fileNotOpened, 502, 'ERR_STORAGE');
         }
 
-        return NextResponse.json({ url: signed.signedUrl, expiresIn: seconds });
+        return NextResponse.json({ url, expiresIn: seconds });
     } catch (err) {
         return serverError(ROUTE, user.id, 'GET', err);
     }
