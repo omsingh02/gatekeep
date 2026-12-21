@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { createAdminClient } from '@/lib/supabase/admin';
+import { findInstanceBranding } from '@/lib/db/settings';
 import { getStorage } from '@/lib/storage';
 
 // Reads the database on every request
@@ -15,15 +15,10 @@ export const dynamic = 'force-dynamic';
  */
 export async function GET(request: NextRequest) {
     try {
-        const { data } = await createAdminClient()
-            .from('owner_settings')
-            .select('logo_path')
-            .order('created_at', { ascending: true })
-            .limit(1)
-            .maybeSingle();
-        if (!data?.logo_path) return new NextResponse(null, { status: 404 });
+        const branding = await findInstanceBranding();
+        if (!branding?.logo_path) return new NextResponse(null, { status: 404 });
 
-        const logo = await getStorage().brand.get(data.logo_path);
+        const logo = await getStorage().brand.get(branding.logo_path);
         if (!logo) return new NextResponse(null, { status: 404 });
 
         const versioned = request.nextUrl.searchParams.has('v');

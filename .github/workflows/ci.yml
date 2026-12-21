@@ -105,6 +105,10 @@ jobs:
           cache: npm
       - run: npm ci
       - run: db/ci/check-migrate.sh
+      - name: Run database repository tests
+        run: npm run test:db
+        env:
+          GATEKEEP_TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
 
   e2e:
     # Real browser against the real app and a local Supabase (auth, storage, database). The second run keeps

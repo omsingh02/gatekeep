@@ -25,9 +25,9 @@ const PASSWORD = 'shared-pass';
 const signIn = (body: unknown, ip: string) => sessionPOST(postRequest(`/api/d/${CODE}/session`, body, { ip }), routeContext());
 const view = async (token: string) => (await deliveryGET(getRequest(`/api/d/${CODE}`, token), routeContext())).json();
 
-async function seedAnyone(over: Row = {}) {
+async function seedAnyone(over: Row = {}): Promise<Row> {
     seedDelivery('application/pdf');
-    const row = { id: crypto.randomUUID(), delivery_id: DID, kind: 'anyone', identifier: null, identifier_type: null, method: 'password', ...recipientBase, password_hash: await hashPassword(PASSWORD), ...over };
+    const row: Row = { id: crypto.randomUUID(), delivery_id: DID, kind: 'anyone', identifier: null, identifier_type: null, method: 'password', ...recipientBase, password_hash: await hashPassword(PASSWORD), ...over };
     fake.table('delivery_recipients').push(row);
     return row;
 }

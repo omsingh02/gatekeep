@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { createAdminClient } from '@/lib/supabase/admin';
+import { saveOwnerSettings } from '@/lib/db/settings';
 import { emailConfigured } from '@/lib/email/transport';
 import { jsonError, readJson, requireOwner, serverError } from '@/lib/api/http';
 import { getOwnerSettings, parseSettingsPatch, serializeSettings } from '@/lib/deliveries/settings';
@@ -37,10 +37,7 @@ export async function PATCH(request: NextRequest) {
             );
         }
 
-        const { error } = await createAdminClient()
-            .from('owner_settings')
-            .upsert({ owner_id: user.id, ...parsed.update }, { onConflict: 'owner_id' });
-        if (error) throw error;
+        await saveOwnerSettings(user.id, parsed.update);
 
         const settings = await getOwnerSettings(user.id);
         return NextResponse.json({

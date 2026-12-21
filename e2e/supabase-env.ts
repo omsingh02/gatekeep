@@ -23,7 +23,7 @@ function supabaseStatus(): Record<string, string> {
  */
 export function localSupabaseEnv() {
     let status: Record<string, string> = {};
-    if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY) {
+    if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY || !process.env.DATABASE_URL) {
         status = supabaseStatus();
         if (!status.API_URL) {
             throw new Error('Local Supabase is not running. Start it with `npx supabase start` (see CONTRIBUTING.md).');
@@ -33,10 +33,16 @@ export function localSupabaseEnv() {
         NEXT_PUBLIC_SUPABASE_URL: process.env.NEXT_PUBLIC_SUPABASE_URL || status.API_URL,
         NEXT_PUBLIC_SUPABASE_ANON_KEY: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || status.ANON_KEY,
         SUPABASE_SERVICE_ROLE_KEY: process.env.SUPABASE_SERVICE_ROLE_KEY || status.SERVICE_ROLE_KEY,
+        // The app reads and writes its data through this connection (lib/db), the stack's own Postgres
+        DATABASE_URL: process.env.DATABASE_URL || status.DB_URL,
     };
     if (!/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?/.test(env.NEXT_PUBLIC_SUPABASE_URL ?? '')) {
         // The global setup wipes and reseeds the demo admin — never point it at a real project
         throw new Error(`Refusing to run e2e tests against a non-local Supabase: ${env.NEXT_PUBLIC_SUPABASE_URL}`);
+    }
+    if (!/^postgres(ql)?:\/\/[^@]*@(localhost|127\.0\.0\.1)(:\d+)?\//.test(env.DATABASE_URL ?? '')) {
+        // Same reason: the tests wipe and reseed the data
+        throw new Error('Refusing to run e2e tests against a database that is not on this machine. Set DATABASE_URL to the local Supabase database or leave it unset.');
     }
     return env as Record<keyof typeof env, string>;
 }

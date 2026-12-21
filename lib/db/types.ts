@@ -5,6 +5,8 @@ import type {
 } from '../types';
 
 type Timestamp = ColumnType<string, string | Date, string | Date>;
+// Generated around Timestamp nests two ColumnTypes, which Kysely does not unwrap
+type GeneratedTimestamp = ColumnType<string, string | Date | undefined, string | Date>;
 type NullableTimestamp = ColumnType<string | null, string | Date | null | undefined, string | Date | null>;
 
 export interface Database {
@@ -15,8 +17,8 @@ export interface Database {
         role: Generated<'owner'>;
         totp_secret_enc: string | null;
         totp_enabled_at: NullableTimestamp;
-        created_at: Generated<Timestamp>;
-        updated_at: Generated<Timestamp>;
+        created_at: GeneratedTimestamp;
+        updated_at: GeneratedTimestamp;
         last_sign_in_at: NullableTimestamp;
     };
     user_sessions: {
@@ -24,8 +26,8 @@ export interface Database {
         user_id: string;
         token_hash: string;
         two_factor_at: NullableTimestamp;
-        created_at: Generated<Timestamp>;
-        last_seen_at: Generated<Timestamp>;
+        created_at: GeneratedTimestamp;
+        last_seen_at: GeneratedTimestamp;
         expires_at: Timestamp;
         ip: string | null;
         user_agent: string | null;
@@ -52,7 +54,7 @@ export interface Database {
         request_id: string | null;
         notified_at: NullableTimestamp;
         legacy_log_id: string | null;
-        created_at: Generated<Timestamp>;
+        created_at: GeneratedTimestamp;
     };
     deliveries: {
         id: Generated<string>;
@@ -64,15 +66,15 @@ export interface Database {
         request_folder_id: string | null;
         request_max_files: number | null;
         request_max_file_mb: number | null;
-        created_at: Generated<Timestamp>;
-        updated_at: Generated<Timestamp>;
+        created_at: GeneratedTimestamp;
+        updated_at: GeneratedTimestamp;
         deleted_at: NullableTimestamp;
     };
     delivery_files: {
         delivery_id: string;
         file_id: string;
         position: Generated<number>;
-        created_at: Generated<Timestamp>;
+        created_at: GeneratedTimestamp;
     };
     delivery_recipients: {
         id: Generated<string>;
@@ -92,15 +94,15 @@ export interface Database {
         removed_at: NullableTimestamp;
         ending_notice_sent_at: NullableTimestamp;
         legacy_access_id: string | null;
-        created_at: Generated<Timestamp>;
-        updated_at: Generated<Timestamp>;
+        created_at: GeneratedTimestamp;
+        updated_at: GeneratedTimestamp;
     };
     delivery_sessions: {
         id: Generated<string>;
         recipient_id: string;
         token_hash: string;
         expires_at: Timestamp;
-        created_at: Generated<Timestamp>;
+        created_at: GeneratedTimestamp;
     };
     files: {
         id: Generated<string>;
@@ -111,8 +113,8 @@ export interface Database {
         mime_type: string;
         short_code: string | null;
         uploaded_by: string;
-        created_at: Generated<Timestamp>;
-        updated_at: Generated<Timestamp>;
+        created_at: GeneratedTimestamp;
+        updated_at: GeneratedTimestamp;
         expires_at: NullableTimestamp;
         deleted_at: NullableTimestamp;
         folder_id: string | null;
@@ -124,8 +126,8 @@ export interface Database {
         name: string;
         parent_id: string | null;
         uploaded_by: string;
-        created_at: Generated<Timestamp>;
-        updated_at: Generated<Timestamp>;
+        created_at: GeneratedTimestamp;
+        updated_at: GeneratedTimestamp;
         deleted_at: NullableTimestamp;
     };
     owner_settings: {
@@ -142,8 +144,8 @@ export interface Database {
         notify_denied: Generated<boolean>;
         notify_uploaded: Generated<boolean>;
         homepage: Generated<'landing' | 'branded'>;
-        created_at: Generated<Timestamp>;
-        updated_at: Generated<Timestamp>;
+        created_at: GeneratedTimestamp;
+        updated_at: GeneratedTimestamp;
     };
     verification_codes: {
         id: Generated<string>;
@@ -152,6 +154,6 @@ export interface Database {
         expires_at: Timestamp;
         attempts: Generated<number>;
         consumed_at: NullableTimestamp;
-        created_at: Generated<Timestamp>;
+        created_at: GeneratedTimestamp;
     };
 }
