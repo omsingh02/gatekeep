@@ -1,11 +1,12 @@
 import { createAdminClient } from '@/lib/supabase/admin';
+import { findInstanceBranding, findOwnerSettings, type OwnerSettingsChanges, type OwnerSettingsRow } from '@/lib/db/settings';
+import { getStorage } from '@/lib/storage';
 import { env } from '@/lib/env';
-import type { Database, Tables } from '@/lib/types';
 import type { Sender } from '@/lib/email/messages';
 import { senderLabel, senderName } from './format';
 
-export type OwnerSettings = Tables<'owner_settings'>;
-type SettingsUpdate = Database['public']['Tables']['owner_settings']['Update'];
+export type OwnerSettings = OwnerSettingsRow;
+type SettingsUpdate = OwnerSettingsChanges;
 
 export function defaultSettings(ownerId: string): OwnerSettings {
     return {
@@ -30,8 +31,7 @@ export function defaultSettings(ownerId: string): OwnerSettings {
 
 /** The owner's settings, or the defaults when they haven't saved any yet. */
 export async function getOwnerSettings(ownerId: string): Promise<OwnerSettings> {
-    const { data } = await createAdminClient().from('owner_settings').select('*').eq('owner_id', ownerId).maybeSingle();
-    return data ?? defaultSettings(ownerId);
+    return (await findOwnerSettings(ownerId)) ?? defaultSettings(ownerId);
 }
 
 export type InstanceHomepage =
@@ -47,13 +47,8 @@ const UNNAMED_WELCOME: InstanceHomepage = { mode: 'branded', name: null, person:
  */
 export async function getInstanceHomepage(): Promise<InstanceHomepage> {
     try {
-        const { data, error } = await createAdminClient()
-            .from('owner_settings')
-            .select('homepage, display_name, organization, logo_path')
-            .order('created_at', { ascending: true })
-            .limit(1)
-            .maybeSingle();
-        if (error || !data) return UNNAMED_WELCOME;
+        const data = await findInstanceBranding();
+        if (!data) return UNNAMED_WELCOME;
         if (data.homepage === 'landing') return { mode: 'landing' };
         const organization = data.organization?.trim() || null;
         const person = data.display_name?.trim() || null;
@@ -68,8 +63,15 @@ export async function getInstanceHomepage(): Promise<InstanceHomepage> {
     }
 }
 
+/**
+ * Where the logo is shown from: its public storage URL if the driver has one, otherwise the app's own
+ * /brand/logo (absolute, because emails use it too). The stored file's name carries a timestamp, so it
+ * tells browsers when there is a new logo.
+ */
 export function logoUrl(settings: Pick<OwnerSettings, 'logo_path'>): string | null {
-    return settings.logo_path ? `${env.supabase.url}/storage/v1/object/public/branding/${settings.logo_path}` : null;
+    if (!settings.logo_path) return null;
+    const version = settings.logo_path.split('/').pop() ?? '';
+    return getStorage().brand.publicUrl(settings.logo_path) ?? `${env.app.url}/brand/logo?v=${encodeURIComponent(version)}`;
 }
 
 export async function getOwnerEmail(ownerId: string): Promise<string | null> {

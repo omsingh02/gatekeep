@@ -32,6 +32,7 @@ Copy `.env.example` to `.env.local` (local / Docker) or add them in your host's 
 | `NEXT_PUBLIC_SUPABASE_URL` | ✅ | Project URL (**Project Settings → API**) |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | ✅ | Public anon key |
 | `SUPABASE_SERVICE_ROLE_KEY` | ✅ | Service-role key — server only, never prefix with `NEXT_PUBLIC_` |
+| `DATABASE_URL` | ✅ on `v3` | Postgres connection string, server only. Owner settings are read through it already; the rest of the data moves over in the next steps of the [3.0 plan](decisions/0002-plain-postgres-and-s3.md). On Vercel use a pooled endpoint (with Supabase, the transaction pooler) |
 | `NEXT_PUBLIC_APP_URL` | ✅ | Public base URL used in share links, e.g. `https://files.example.com` |
 | `OWNER_EMAILS` | existing installs | Sign-in email(s) of the owner, comma-separated. Not needed if you created the account with `npm run create-admin` (it marks the owner) |
 | `CRON_SECRET` | ✅ (prod) | Random string (`openssl rand -hex 32`). Authenticates the daily keep-alive job |

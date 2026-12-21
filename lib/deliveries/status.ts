@@ -1,5 +1,6 @@
 import { createAdminClient } from '@/lib/supabase/admin';
 import { emailConfigured } from '@/lib/email/transport';
+import { getStorage } from '@/lib/storage';
 import { env } from '@/lib/env';
 import { hasTwoFactor } from '@/lib/auth/twoFactor';
 import type { User } from '@supabase/supabase-js';
@@ -29,15 +30,19 @@ async function signupsDisabled(): Promise<boolean | null> {
     }
 }
 
+/** A storage driver that is misconfigured counts as not ready; the status page must still load. */
+async function storageReady(): Promise<boolean> {
+    try {
+        return await getStorage().check();
+    } catch {
+        return false;
+    }
+}
+
 /** `user` is the signed-in owner asking: two-factor sign-in is checked for their account. */
 export async function systemStatus(user: Pick<User, 'factors'>): Promise<{ version: string; ok: boolean; checks: StatusCheck[] }> {
     const admin = createAdminClient();
-    const [signups, filesBucket, brandingBucket, schema] = await Promise.all([
-        signupsDisabled(),
-        admin.storage.getBucket('files'),
-        admin.storage.getBucket('branding'),
-        admin.rpc('gatekeep_schema_version'),
-    ]);
+    const [signups, storage, schema] = await Promise.all([signupsDisabled(), storageReady(), admin.rpc('gatekeep_schema_version')]);
 
     const email = emailConfigured();
     const schemaVersion = schema.data ?? null;
@@ -72,10 +77,10 @@ export async function systemStatus(user: Pick<User, 'factors'>): Promise<{ versi
         },
         {
             id: 'storage',
-            ok: Boolean(filesBucket.data) && Boolean(brandingBucket.data),
-            label: filesBucket.data && brandingBucket.data ? 'Storage is ready' : 'Storage buckets are missing',
+            ok: storage,
+            label: storage ? 'Storage is ready' : 'Storage buckets are missing',
             detail:
-                filesBucket.data && brandingBucket.data
+                storage
                     ? 'The private files bucket and the branding bucket exist.'
                     : 'Run the database migrations (npx supabase db push) to create the files and branding buckets.',
         },

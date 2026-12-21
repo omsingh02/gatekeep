@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { getStorage } from '@/lib/storage';
 import { recordActivity } from '@/lib/deliveries/activity';
 import { accessProblem } from '@/lib/deliveries/deliveries';
 import { RECIPIENT_MESSAGES } from '@/lib/deliveries/labels';
@@ -73,10 +74,11 @@ export async function POST(request: NextRequest, { params }: Params) {
         if (isDownload && accessProblem(recipient, { forDownload: true }) === 'download_limit') return denyDownloadLimit();
 
         const seconds = signedUrlSeconds(isDownload ? 'download' : 'preview', file.mime_type);
-        const { data: signed, error } = await admin.storage
-            .from('files')
-            .createSignedUrl(file.filename, seconds, isDownload ? { download: file.original_filename } : undefined);
-        if (error || !signed) {
+        const store = getStorage().files;
+        const url = await (
+            isDownload ? store.downloadUrl(file.filename, { filename: file.original_filename, seconds }) : store.previewUrl(file.filename, seconds)
+        ).catch(() => null);
+        if (!url) {
             return NextResponse.json({ error: RECIPIENT_MESSAGES.unavailable, code: 'ERR_STORAGE' }, { status: 502 });
         }
 
@@ -100,7 +102,7 @@ export async function POST(request: NextRequest, { params }: Params) {
         });
 
         return NextResponse.json({
-            url: signed.signedUrl,
+            url,
             expiresInSeconds: seconds,
             downloadCount,
             downloadsLeft: recipient.download_limit === null ? null : Math.max(recipient.download_limit - downloadCount, 0),

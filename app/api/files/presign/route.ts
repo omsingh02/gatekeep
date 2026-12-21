@@ -1,6 +1,6 @@
 import { randomUUID } from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
-import { createAdminClient } from '@/lib/supabase/admin';
+import { getStorage } from '@/lib/storage';
 import { rateLimit, getClientIdentifier } from '@/lib/utils/ratelimit';
 import { getFileExtension, validateFileMetadata } from '@/lib/utils/fileTypes';
 import { logError, logWarning } from '@/lib/utils/logger';
@@ -44,13 +44,15 @@ export async function POST(request: NextRequest) {
         // A new name in storage: `{timestamp}-{uuid}.{ext}` at the bucket root (lib/deliveries/uploads.ts → UPLOAD_PATH)
         const extension = getFileExtension(name);
         const path = `${Date.now()}-${randomUUID()}${extension ? `.${extension}` : ''}`;
-        const { data, error } = await createAdminClient().storage.from('files').createSignedUploadUrl(path);
-        if (error || !data) {
+        let uploadUrl: string;
+        try {
+            uploadUrl = await getStorage().files.uploadUrl(path, { contentType: mimeType, size });
+        } catch (error) {
             logError(ROUTE, user.id, 'create-signed-upload-url', error);
             return jsonError(FILE_MESSAGES.uploadNotStarted, 502, 'ERR_STORAGE');
         }
 
-        return NextResponse.json({ uploadUrl: data.signedUrl, path: data.path });
+        return NextResponse.json({ uploadUrl, path });
     } catch (err) {
         return serverError(ROUTE, user.id, 'POST', err);
     }

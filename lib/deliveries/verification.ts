@@ -1,6 +1,11 @@
 import { createHash, randomInt, timingSafeEqual } from 'node:crypto';
-import { createAdminClient } from '@/lib/supabase/admin';
-import type { Tables } from '@/lib/types';
+import {
+    claimCodeAttempt,
+    consumeVerificationCode,
+    deleteExpiredVerificationCodes,
+    insertVerificationCode,
+    type VerificationCodeRow,
+} from '@/lib/db/verification';
 
 export const CODE_TTL_MS = 10 * 60 * 1000;
 export const CODE_MAX_ATTEMPTS = 5;
@@ -25,7 +30,7 @@ export function canSendAnotherCode(recentCreatedAt: (string | Date)[], now = Dat
 
 export type CodeCheck = 'ok' | 'wrong' | 'expired' | 'too_many';
 
-type CodeRow = Pick<Tables<'verification_codes'>, 'code_hash' | 'expires_at' | 'attempts' | 'consumed_at'>;
+type CodeRow = Pick<VerificationCodeRow, 'code_hash' | 'expires_at' | 'attempts' | 'consumed_at'>;
 
 /** Whether a submitted code is the one that was stored. Compares in constant time. */
 function codeMatches(storedHash: string, submitted: string, recipientId: string): boolean {
@@ -44,44 +49,31 @@ export function evaluateCode(row: CodeRow | null, submitted: string, recipientId
 
 /**
  * Create a code for a recipient, unless they've had too many recently. Returns the code or null.
- * The limit is checked and the code stored in one database step, so requests that arrive together
- * can't each pass it.
+ * The limit is checked and the code stored in one transaction under a row lock, so requests that
+ * arrive together can't each pass it.
  */
 export async function issueCode(recipientId: string): Promise<string | null> {
     const code = generateCode();
-    const { data, error } = await createAdminClient().rpc('gk_issue_code', {
-        p_recipient_id: recipientId,
-        p_code_hash: hashCode(code, recipientId),
-        p_expires_at: new Date(Date.now() + CODE_TTL_MS).toISOString(),
-        p_max_codes: RESEND_MAX,
-        p_window_seconds: RESEND_WINDOW_MS / 1000,
+    const stored = await insertVerificationCode({
+        recipientId,
+        codeHash: hashCode(code, recipientId),
+        expiresAt: new Date(Date.now() + CODE_TTL_MS).toISOString(),
+        maxCodes: RESEND_MAX,
+        windowSeconds: RESEND_WINDOW_MS / 1000,
     });
-    if (error) throw error;
-    return data ? code : null;
+    return stored ? code : null;
 }
 
 /**
- * Check a submitted code. The guess is counted before it is compared, in one database step, so a code
- * allows CODE_MAX_ATTEMPTS guesses in total however many requests arrive at once; a correct guess then
- * consumes the code, and only one request can do that.
+ * Check a submitted code. The guess is counted before it is compared, in one transaction under a
+ * row lock, so a code allows CODE_MAX_ATTEMPTS guesses in total however many requests arrive at
+ * once; a correct guess then consumes the code, and only one request can do that.
  */
 export async function checkCode(recipientId: string, submitted: string): Promise<CodeCheck> {
-    const admin = createAdminClient();
-    const { data, error } = await admin.rpc('gk_claim_code_attempt', { p_recipient_id: recipientId, p_max_attempts: CODE_MAX_ATTEMPTS });
-    if (error) throw error;
-    const claim = data?.[0];
-    if (!claim || claim.claim_status !== 'claimed' || !claim.claim_id || !claim.claim_hash) {
-        return claim?.claim_status === 'too_many' ? 'too_many' : 'expired';
-    }
-    if (!codeMatches(claim.claim_hash, submitted, recipientId)) return 'wrong';
-
-    const { data: consumed } = await admin
-        .from('verification_codes')
-        .update({ consumed_at: new Date().toISOString() })
-        .eq('id', claim.claim_id)
-        .is('consumed_at', null)
-        .select('id');
-    return consumed?.length ? 'ok' : 'expired';
+    const claim = await claimCodeAttempt(recipientId, CODE_MAX_ATTEMPTS);
+    if (claim.status !== 'claimed') return claim.status;
+    if (!codeMatches(claim.codeHash, submitted, recipientId)) return 'wrong';
+    return (await consumeVerificationCode(claim.id)) ? 'ok' : 'expired';
 }
 
 /** Spend the same time as a real check when there's no recipient to check against. */
@@ -93,10 +85,5 @@ export function checkCodeAgainstNothing(submitted: string): 'wrong' {
 /** Remove codes that can no longer be used (daily cron). Returns how many were removed. */
 export async function purgeOldCodes(): Promise<number> {
     const cutoff = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
-    const { data } = await createAdminClient()
-        .from('verification_codes')
-        .delete()
-        .lt('expires_at', cutoff)
-        .select('id');
-    return data?.length ?? 0;
+    return deleteExpiredVerificationCodes(cutoff);
 }

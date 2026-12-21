@@ -6,6 +6,51 @@ vi.mock('@/lib/supabase/admin', async () => {
     const m = await import('./helpers/fakeDb');
     return { createAdminClient: () => m.client };
 });
+vi.mock('@/lib/db/verification', async () => {
+    const m = await import('./helpers/fakeDb');
+    return {
+        insertVerificationCode: async (params: {
+            recipientId: string;
+            codeHash: string;
+            expiresAt: string;
+            maxCodes: number;
+            windowSeconds: number;
+        }) => {
+            const { data } = await m.client.rpc('gk_issue_code', {
+                p_recipient_id: params.recipientId,
+                p_code_hash: params.codeHash,
+                p_expires_at: params.expiresAt,
+                p_max_codes: params.maxCodes,
+                p_window_seconds: params.windowSeconds,
+            });
+            return Boolean(data);
+        },
+        claimCodeAttempt: async (recipientId: string, maxAttempts: number) => {
+            const { data } = await m.client.rpc('gk_claim_code_attempt', {
+                p_recipient_id: recipientId,
+                p_max_attempts: maxAttempts,
+            });
+            const claim = data?.[0];
+            if (!claim || claim.claim_status !== 'claimed' || !claim.claim_id || !claim.claim_hash) {
+                return { status: claim?.claim_status === 'too_many' ? 'too_many' : 'expired' };
+            }
+            return { status: 'claimed', id: claim.claim_id, codeHash: claim.claim_hash };
+        },
+        consumeVerificationCode: async (id: string) => {
+            const row = m.table('verification_codes').find((c) => c.id === id && !c.consumed_at);
+            if (!row) return false;
+            row.consumed_at = new Date().toISOString();
+            return true;
+        },
+        deleteExpiredVerificationCodes: async (beforeIso: string) => {
+            const list = m.table('verification_codes');
+            const keep = list.filter((c) => c.expires_at >= beforeIso);
+            const removed = list.length - keep.length;
+            list.splice(0, list.length, ...keep);
+            return removed;
+        },
+    };
+});
 vi.mock('@/lib/deliveries/notifications', () => ({ dispatchNotification: async () => {} }));
 vi.mock('@/lib/deliveries/settings', async (orig) => ({
     ...(await orig<Record<string, unknown>>()),

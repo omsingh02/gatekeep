@@ -150,6 +150,7 @@ invites, email codes, notifications and password resets. Without them, recipient
 |---|---|---|
 | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Yes | Your Supabase project |
 | `SUPABASE_SERVICE_ROLE_KEY` | Yes | Server only; never prefix it with `NEXT_PUBLIC_` |
+| `DATABASE_URL` | Yes, on `v3` | Postgres connection string. Owner settings are read through it already; the rest of the data moves over in the next steps of the [3.0 plan](docs/decisions/0002-plain-postgres-and-s3.md). On Vercel use a pooled endpoint |
 | `NEXT_PUBLIC_APP_URL` | Yes | Your public URL, used in links and emails |
 | `CRON_SECRET` | In production | Authenticates the daily job (`openssl rand -hex 32`) |
 | `RESEND_API_KEY`, `EMAIL_FROM` | Recommended | Email codes, invites and notifications |
