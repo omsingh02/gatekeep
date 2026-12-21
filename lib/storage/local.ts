@@ -41,7 +41,17 @@ export function readLocalConfig(env: Record<string, string | undefined> = proces
     }
     const raw = value('NEXT_PUBLIC_APP_URL');
     const appUrl = (/^https?:\/\//i.test(raw) ? raw : `https://${raw}`).replace(/\/+$/, '');
-    return { dir: path.resolve(dir), secret, appUrl };
+    return { dir: cleanDir(dir), secret, appUrl };
+}
+
+/**
+ * Collapses `..`, `.` and repeated slashes, and drops a trailing slash. The path is already known to be absolute,
+ * so this does what `path.resolve` did without it: the bundler reads `path.resolve` on a value that comes from
+ * the environment as a file lookup and traces the whole project into the server build.
+ */
+function cleanDir(dir: string): string {
+    const normalized = path.normalize(dir);
+    return normalized === path.parse(normalized).root ? normalized : normalized.replace(/[\\/]+$/, '');
 }
 
 // ---------------------------------------------------------------- signed URLs
