@@ -23,6 +23,12 @@ describe('readLocalConfig', () => {
         expect(dirOf('/')).toBe('/');
     });
 
+    it('gives the same directory path.resolve gives for an absolute path', () => {
+        const dirOf = (GATEKEEP_DATA_DIR: string) => readLocalConfig({ ...ENV, GATEKEEP_DATA_DIR }).dir;
+        const inputs = ['/data', '/data/', '/data//', '/var//lib/./gatekeep///', '/srv/old/../gatekeep', '/a/b/../../c/', '/..', '/../data', '/', '//', '/.', '/data/.hidden', '/data/a..b/'];
+        for (const input of inputs) expect(dirOf(input), input).toBe(path.resolve(input));
+    });
+
     it('names what is missing', () => {
         expect(() => readLocalConfig({})).toThrow('STORAGE_DRIVER=local needs GATEKEEP_DATA_DIR, GATEKEEP_SECRET, NEXT_PUBLIC_APP_URL.');
     });
