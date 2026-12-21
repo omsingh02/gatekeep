@@ -23,3 +23,10 @@ export function db(): Kysely<Database> {
     }
     return cache.gatekeepDb;
 }
+
+/** Closes the pool, so a script or a test run can exit. The next db() call opens a new one. */
+export async function closeDb(): Promise<void> {
+    const instance = cache.gatekeepDb;
+    cache.gatekeepDb = undefined;
+    await instance?.destroy();
+}

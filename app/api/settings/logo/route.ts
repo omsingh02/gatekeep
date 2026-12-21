@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { createAdminClient } from '@/lib/supabase/admin';
+import { saveOwnerSettings } from '@/lib/db/settings';
 import { jsonError, requireOwner, serverError } from '@/lib/api/http';
 import { getOwnerSettings, logoUrl } from '@/lib/deliveries/settings';
 import { getStorage } from '@/lib/storage';
@@ -30,14 +30,12 @@ export async function POST(request: NextRequest) {
         const type = imageType(bytes);
         if (!type) return jsonError('Use a PNG, JPEG or WebP image.', 400, 'ERR_INVALID_FILE');
 
-        const admin = createAdminClient();
         const previous = await getOwnerSettings(user.id);
         const path = `${user.id}/logo-${Date.now()}.${type.ext}`;
         const brand = getStorage().brand;
         await brand.put(path, bytes, { contentType: type.mime, cacheSeconds: 31536000 });
 
-        const { error } = await admin.from('owner_settings').upsert({ owner_id: user.id, logo_path: path }, { onConflict: 'owner_id' });
-        if (error) throw error;
+        await saveOwnerSettings(user.id, { logo_path: path });
         if (previous.logo_path) await brand.remove([previous.logo_path]).catch(() => undefined);
 
         return NextResponse.json({ logoUrl: logoUrl({ logo_path: path }) }, { status: 201 });
@@ -50,10 +48,10 @@ export async function DELETE() {
     const user = await requireOwner(ROUTE, 'DELETE');
     if (user instanceof NextResponse) return user;
     try {
-        const admin = createAdminClient();
         const previous = await getOwnerSettings(user.id);
         if (previous.logo_path) {
-            await admin.from('owner_settings').update({ logo_path: null }).eq('owner_id', user.id);
+            // The file goes only after the row stops pointing at it
+            await saveOwnerSettings(user.id, { logo_path: null });
             await getStorage().brand.remove([previous.logo_path]).catch(() => undefined);
         }
         return NextResponse.json({ ok: true });

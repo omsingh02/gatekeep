@@ -32,6 +32,7 @@
     "start": "next start",
     "lint": "eslint",
     "test": "vitest run",
+    "test:db": "vitest run --config vitest.db.config.mts",
     "create-admin": "node scripts/create-admin.mjs",
     "reset-two-factor": "node scripts/reset-two-factor.mjs",
     "seed:demo": "node scripts/seed-demo.mjs",

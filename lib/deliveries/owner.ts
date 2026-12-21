@@ -235,7 +235,7 @@ export async function addRecipients(
     const passwords = new Map(all.map((p) => [p.row.kind === 'anyone' ? '__anyone__' : (p.row.identifier as string), p.password]));
     const sendInvites = input.sendInvites !== false;
 
-    const results = [];
+    const results: ReturnType<typeof recipientResult>[] = [];
     for (const recipient of inserted) {
         await recordActivity({
             ownerId: delivery.owner_id,

@@ -59,7 +59,7 @@ export function Callout({ tone = 'neutral', title, children, action, className }
             <Icon aria-hidden strokeWidth={1.75} className={cn('mt-px h-4 w-4 shrink-0', iconClass)} />
             <div className="min-w-0 flex-1">
                 {title && <p className="font-medium text-strong">{title}</p>}
-                {children && <div className={cn('text-primary', title && 'mt-0.5 text-secondary')}>{children}</div>}
+                {children && <div className={cn('text-primary', Boolean(title) && 'mt-0.5 text-secondary')}>{children}</div>}
             </div>
             {action && <div className="shrink-0 self-center">{action}</div>}
         </div>
