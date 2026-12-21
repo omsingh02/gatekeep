@@ -15,6 +15,14 @@ describe('readLocalConfig', () => {
         expect(readLocalConfig({ ...ENV, NEXT_PUBLIC_APP_URL: 'files.example.com/' })).toEqual({ dir: '/data', secret: SECRET, appUrl: APP });
     });
 
+    it('cleans up the data directory without changing where it points', () => {
+        const dirOf = (GATEKEEP_DATA_DIR: string) => readLocalConfig({ ...ENV, GATEKEEP_DATA_DIR }).dir;
+        expect(dirOf('/data/')).toBe('/data');
+        expect(dirOf('/var//lib/./gatekeep///')).toBe('/var/lib/gatekeep');
+        expect(dirOf('/srv/old/../gatekeep')).toBe('/srv/gatekeep');
+        expect(dirOf('/')).toBe('/');
+    });
+
     it('names what is missing', () => {
         expect(() => readLocalConfig({})).toThrow('STORAGE_DRIVER=local needs GATEKEEP_DATA_DIR, GATEKEEP_SECRET, NEXT_PUBLIC_APP_URL.');
     });
